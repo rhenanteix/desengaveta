@@ -53,6 +53,15 @@ const config: Config = {
         berry: { DEFAULT: "#B37B9B", dark: "#96406A", soft: "#FAE4EF" },
         cream: "#F7F5EF",
         ink: "#121816",
+        // Landing UX Pilot: violeta sobre lavanda claríssimo.
+        uv: {
+          DEFAULT: "#6C4CF1",
+          dark: "#5838D6",
+          light: "#B79CFF",
+          soft: "#EDE9FF",
+          bg: "#F5F3FF",
+          ink: "#211D33",
+        },
       },
       borderRadius: {
         "2xl": "1rem",
