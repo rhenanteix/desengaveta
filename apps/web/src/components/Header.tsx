@@ -75,13 +75,24 @@ export default function Header() {
             aria-label={`Instagram da Desengaveta (${instaHandle})`}
           >
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" stroke="currentColor" strokeWidth="2" />
+              <rect
+                x="2.5"
+                y="2.5"
+                width="19"
+                height="19"
+                rx="5.5"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
               <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2" />
               <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
             </svg>
             <span className="hidden xl:inline">{instaHandle}</span>
           </a>
-          <Link href="/#contato" className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4">
+          <Link
+            href="/#contato"
+            className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4"
+          >
             {t.nav.contact}
           </Link>
           <button

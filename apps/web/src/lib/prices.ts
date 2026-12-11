@@ -188,9 +188,7 @@ export function isPricesVerified(prices: PricesData = loadPrices()): boolean {
   if (!deriveVerified(meta)) return false;
   if (!prices.verified || prices.source === "sample") return false;
   if (prices.provenance && prices.provenance.length > 0) {
-    return prices.provenance.every(
-      (p) => p.review_status === "approved" && Boolean(p.reviewed_by),
-    );
+    return prices.provenance.every((p) => p.review_status === "approved" && Boolean(p.reviewed_by));
   }
   return true;
 }

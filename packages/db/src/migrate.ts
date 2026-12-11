@@ -14,8 +14,7 @@ import { readdirSync, readFileSync } from "fs";
 import { Client } from "pg";
 
 const url =
-  process.env.DATABASE_URL ??
-  "postgres://desengaveta:desengaveta@localhost:5432/desengaveta";
+  process.env.DATABASE_URL ?? "postgres://desengaveta:desengaveta@localhost:5432/desengaveta";
 
 function statements(sql: string): string[] {
   return sql
@@ -30,10 +29,7 @@ function statements(sql: string): string[] {
 async function main(): Promise<void> {
   const client = new Client({
     connectionString: url,
-    ssl:
-      process.env.DATABASE_SSL === "true"
-        ? { rejectUnauthorized: false }
-        : undefined,
+    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined,
   });
   await client.connect();
   try {
@@ -48,6 +44,28 @@ async function main(): Promise<void> {
         (r: { name: string }) => r.name,
       ),
     );
+    // Adoção (reconciliação PR #4 × main): bancos migrados pelo runner antigo
+    // (journal do Drizzle, só 0001+0002_pilot) não têm schema_migrations.
+    // Se as tabelas já existem, marcamos essas duas como aplicadas em vez
+    // de tentar criá-las de novo.
+    if (applied.size === 0) {
+      const hasOrgs = (await client.query("SELECT to_regclass('public.organizations') AS t"))
+        .rows[0]?.t;
+      const hasPilot = (await client.query("SELECT to_regclass('public.pilot_rounds') AS t"))
+        .rows[0]?.t;
+      if (hasOrgs) {
+        await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", ["0001_init.sql"]);
+        applied.add("0001_init.sql");
+        console.log("= 0001_init.sql (adotada — banco já migrado)");
+        if (hasPilot) {
+          await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [
+            "0002_pilot.sql",
+          ]);
+          applied.add("0002_pilot.sql");
+          console.log("= 0002_pilot.sql (adotada — banco já migrado)");
+        }
+      }
+    }
     const dir = new URL("../migrations", import.meta.url).pathname;
     const files = readdirSync(dir)
       .filter((f) => f.endsWith(".sql"))
@@ -61,9 +79,7 @@ async function main(): Promise<void> {
       for (const statement of statements(sql)) {
         await client.query(statement);
       }
-      await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [
-        file,
-      ]);
+      await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [file]);
       console.log(`+ ${file}`);
     }
     console.log("Migrations aplicadas.");

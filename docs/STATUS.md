@@ -1,7 +1,8 @@
 # STATUS — Desengaveta / Aferi
 
-Atualizado: 2026-12-11 (reconciliação PR #4 × main + Fase 3 Marco A; novo
-posicionamento sem vitrine aplicado no Marco A desta branch).
+Atualizado: 2026-12-11 (prompt completo — **Marco A concluído** nesta branch:
+reconciliação PR #4 × main + remoção do posicionamento de vitrine. Marcos
+B–E aguardam confirmação do usuário.)
 
 ## Gate de entrada da Fase 3 (2026-12-11, antes de qualquer mudança nova)
 
@@ -30,6 +31,39 @@ Confirmado como existente (não reescrito): máquinas de estados
 (`packages/workflow`), eventos append-only, RBAC multi-tenant com testes de
 isolamento, importação de lote por CSV, laudo/certificado em PDF, regra do
 preço travado, painel básico de métricas e mocks de integração.
+
+## Marco A do prompt completo (2026-12-11): reconciliação + sem vitrine
+
+- **Divergência encontrada:** a PR #4 (`feat/landing-mvp-virada`, landing
+  aprovada + contato/newsletter + persistência Postgres + deploy) tinha
+  sido mergeada na branch antiga `fase-2-aferi-lotes`, **não na main**;
+  a main recebeu a Fase 3 (Marco A anterior) com colisões em `store.ts`,
+  `prices.ts`, `docs/deploy.md`, `docs/STATUS.md`, ADR 0008 e migration 0002.
+- **Reconciliação (branch `marco-a-reconciliacao`, PR para a main):**
+  merge preservando os dois lados — persistência snapshot da PR #4
+  (`app_state`, leads espelhados, autosave) **e** Fase 3 (rodadas/preços
+  versionados, backup/drill, health/ready). Snapshot ganhou `rounds`
+  (retrocompatível). Condições de "preço verificado" acumuladas
+  (env=true + versão publicada/revisada + proveniência aprovada).
+  **Renumerado:** ADR da persistência 0008→**0010**; migrations da PR #4
+  0002/0003→**0003/0004** (journal atualizado; runner da PR #4 mantido,
+  com adoção de bancos já migrados pelo journal antigo).
+- **Bug real achado no gate:** `initPersistence` derrubava o servidor (500
+  em tudo) se o banco não tivesse `app_state`. Corrigido: degrada para
+  memória, fecha o pool e sinaliza `postgres-error` no `/api/health`.
+- **Posicionamento (ADR 0011):** fora "vitrine" de toda a superfície —
+  landing é avaliação com padrão aberto + ofertas das empresas + contato/
+  newsletter, **sem login/cadastro promovidos** (header/footer sem
+  "Entrar"); metadata, Para empresas e textos menores reescritos;
+  `LandingMotion` (landing antiga) removido. e2e da landing reescrito
+  garantindo o posicionamento.
+- **Verificação:** lint limpo · typecheck raiz/web/db limpos · **95 testes**
+  · build completo · migrate+seed idempotentes em banco novo (0001–0004) e
+  migrate por adoção no banco antigo · smoke de produção: `/api/health`
+  `"persistence":"postgres"`, lead newsletter gravado no snapshot **e** na
+  tabela `leads`, landing 200 com a frase-guia e zero termos de vitrine/
+  login. e2e segue **não executável neste macOS** (Playwright sem binário
+  p/ mac13-arm64) — rodar no CI/Linux.
 
 ## MVP da virada (PR #4, reconciliada)
 
@@ -61,7 +95,7 @@ precificamos e ajudamos** — intermediação neutra, B2B primeiro.
 
 | Fase | Estado | Observação |
 | --- | --- | --- |
-| Fase 0 — Vitrine | ✅ Concluída e verificada | Landing, simulador, leads, Aferi Spec v0.1, motor v0.1, material de lançamento. |
+| Fase 0 — Fundação (padrão aberto) | ✅ Concluída e verificada | Landing, simulador, leads, Aferi Spec v0.1, motor v0.1, material de lançamento. (Nome histórico "vitrine" removido no Marco A do prompt completo — ver ADR 0011.) |
 | Fase 2 — MVP B2B (Aferi Lotes) | ✅ Concluída e verificada | Fluxo completo empresa → parceiro → proposta → acerto → certificado, com preço travado. |
 | Fase 3 | ⏳ Pendente | A definir a partir da validação da Fase 2 (ver "Próximos passos"). |
 

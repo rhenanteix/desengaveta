@@ -38,6 +38,7 @@ export const pt = {
     sampleNotice:
       "Valores de exemplo: a base de preços desta demonstração ainda não foi verificada. Nenhum preço aqui é promessa.",
     trust: [
+      "Não compramos nem vendemos — avaliamos",
       "Referência de preço explicada",
       "Ofertas reais de compradores",
       "Laudo e certificado verificável",
@@ -284,11 +285,9 @@ export const pt = {
   },
   forms: {
     contactTitle: "Fale com a gente",
-    contactText:
-      "Pessoa ou empresa: conte o que você precisa e retornamos com os próximos passos.",
+    contactText: "Pessoa ou empresa: conte o que você precisa e retornamos com os próximos passos.",
     newsletterTitle: "Newsletter Desengaveta",
-    newsletterText:
-      "Novidades do produto e do padrão aberto, de vez em quando. Sem spam.",
+    newsletterText: "Novidades do produto e do padrão aberto, de vez em quando. Sem spam.",
     audience: "Eu sou",
     audiencePerson: "Uma pessoa com celular parado",
     audienceCompany: "Uma empresa com frota/lote",
@@ -302,7 +301,7 @@ export const pt = {
     newsletterSuccess: "Pronto, você entrou. Bem-vindo(a) à gaveta!",
     waitlistTitle: "Lista de espera",
     waitlistText:
-      "Deixe seu contato e avisaremos quando a venda para consumidores estiver disponível na sua região.",
+      "Deixe seu contato e avisaremos quando novas rodadas de avaliação e ofertas estiverem disponíveis na sua região.",
     b2bTitle: "Vamos conhecer sua operação",
     b2bText:
       "Conte sobre sua empresa, os aparelhos e o que você procura: recompra, revenda, vistoria ou destinação de frotas.",

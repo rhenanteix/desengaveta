@@ -21,15 +21,10 @@ import { eq, notInArray } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { appState, leads as leadsTable } from "@desengaveta/db";
-import {
-  serializeStore,
-  restoreStore,
-  type Lead,
-  type StoreSnapshot,
-} from "./store";
+import { serializeStore, restoreStore, type Lead, type StoreSnapshot } from "./store";
 import { serializeAuth, restoreAuth, type AuthSnapshot } from "./auth";
 
-export type PersistenceMode = "postgres" | "memory";
+export type PersistenceMode = "postgres" | "memory" | "postgres-error";
 
 const STORE_KEY = "web-store-v1";
 const AUTH_KEY = "web-auth-v1";
@@ -145,8 +140,16 @@ export async function flushPersistence(force = false): Promise<boolean> {
     await state.db
       .insert(appState)
       .values([
-        { key: STORE_KEY, payload: snapshot as unknown as Record<string, unknown>, updatedAt: new Date() },
-        { key: AUTH_KEY, payload: auth as unknown as Record<string, unknown>, updatedAt: new Date() },
+        {
+          key: STORE_KEY,
+          payload: snapshot as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        },
+        {
+          key: AUTH_KEY,
+          payload: auth as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        },
       ])
       .onConflictDoNothing({ target: appState.key });
     // Garante o payload novo em cada chave (insert acima só cria a linha).
@@ -192,32 +195,46 @@ export async function initPersistence(): Promise<PersistenceMode> {
   }
   if (state.db) return state.mode;
 
-  const pool = new Pool({
-    connectionString: url,
-    ssl:
-      process.env.DATABASE_SSL === "true"
-        ? { rejectUnauthorized: false }
-        : undefined,
-    max: 5,
-  });
-  state.pool = pool;
-  state.db = drizzle(pool);
-  state.mode = "postgres";
+  try {
+    const pool = new Pool({
+      connectionString: url,
+      ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined,
+      max: 5,
+    });
+    state.pool = pool;
+    state.db = drizzle(pool);
+    state.mode = "postgres";
 
-  const rows = await state.db.select().from(appState);
-  const storeRow = rows.find((r) => r.key === STORE_KEY);
-  const authRow = rows.find((r) => r.key === AUTH_KEY);
-  if (storeRow) {
-    restoreStore(storeRow.payload as unknown as StoreSnapshot);
-    console.log("[persistence] estado restaurado do Postgres.");
-  } else {
-    console.log(
-      "[persistence] Postgres ligado, sem snapshot anterior: seed inicial será gravado.",
+    const rows = await state.db.select().from(appState);
+    const storeRow = rows.find((r) => r.key === STORE_KEY);
+    const authRow = rows.find((r) => r.key === AUTH_KEY);
+    if (storeRow) {
+      restoreStore(storeRow.payload as unknown as StoreSnapshot);
+      console.log("[persistence] estado restaurado do Postgres.");
+    } else {
+      console.log(
+        "[persistence] Postgres ligado, sem snapshot anterior: seed inicial será gravado.",
+      );
+    }
+    if (authRow) restoreAuth(authRow.payload as unknown as AuthSnapshot);
+
+    await flushPersistence(true);
+  } catch (e) {
+    // Falha de banco NÃO pode derrubar o servidor (instrumentation): degrada
+    // para memória, fecha o pool e sinaliza em /api/health (postgres-error).
+    // Correção do gate do Marco A — antes, banco sem migrations = 500 em tudo.
+    const raw = e instanceof Error ? e.message : String(e);
+    state.lastError = raw.split(url).join("[database-url]");
+    console.error(
+      `[persistence] FALHA ao inicializar Postgres (${state.lastError}). ` +
+        "Servindo em memória (dados somem ao reiniciar). Rode `pnpm db:migrate` neste banco.",
     );
+    state.mode = "postgres-error";
+    state.db = null;
+    await state.pool?.end().catch(() => undefined);
+    state.pool = null;
+    return state.mode;
   }
-  if (authRow) restoreAuth(authRow.payload as unknown as AuthSnapshot);
-
-  await flushPersistence(true);
 
   if (!state.timer) {
     state.timer = setInterval(() => {

@@ -1,11 +1,24 @@
 import { expect, test } from "./fixtures.js";
 
-test("landing apresenta produto sem overflow e abre contato no celular", async ({
+// Marco A (posicionamento sem vitrine): a landing apresenta avaliação com
+// padrão aberto e orientação — nunca venda própria, nunca login/cadastro
+// promovidos. Os formulários da landing são contato e newsletter.
+test("landing sem vitrine: posicionamento, sem login, contato no celular", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("potencial em movimento");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("vale mais");
+  // Frase-guia do posicionamento visível na landing.
+  await expect(page.getByText(/não compramos nem vendemos/i).first()).toBeVisible();
+  // Nenhuma promoção de login/cadastro na landing.
+  await expect(page.getByRole("link", { name: /^entrar$/i })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /cadastr/i })).toHaveCount(0);
+  // Nenhuma linguagem de vitrine/loja própria.
+  const bodyText = (await page.locator("body").innerText()).toLowerCase();
+  expect(bodyText).not.toContain("comprar agora");
+  expect(bodyText).not.toContain("nossa loja");
+  expect(bodyText).not.toContain("vitrine");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (isMobile) {
     const menu = page.getByRole("button", { name: "Abrir menu" });
@@ -16,43 +29,27 @@ test("landing apresenta produto sem overflow e abre contato no celular", async (
     );
     await page
       .getByRole("navigation", { name: "Navegação móvel" })
-      .getByRole("link", { name: /vamos conversar/i })
+      .getByRole("link", { name: /falar com a gente/i })
       .click();
     await expect(page.getByRole("button", { name: "Abrir menu" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
-  } else {
-    await page
-      .getByRole("link", { name: /vamos conversar/i })
-      .first()
-      .click();
   }
-  const form = page.locator("#interesse-b2b form");
-  await form.getByLabel(/empresa/i).fill("Operação de teste");
-  await form.getByLabel(/e-mail/i).fill("landing@exemplo.com");
-  await form.getByLabel(/telefone/i).fill("11999990000");
-  await form.getByRole("button", { name: "Enviar", exact: true }).click();
-  await expect(form.getByRole("checkbox")).not.toBeChecked();
-  await expect(form).toBeVisible();
-  await form.getByRole("checkbox").check();
-  const response = page.waitForResponse(
-    (r) => r.url().endsWith("/api/leads") && r.request().method() === "POST",
-  );
-  await form.getByRole("button", { name: "Enviar", exact: true }).click();
-  expect((await response).status()).toBe(201);
-  await expect(page.locator("#interesse-b2b").getByRole("status")).toContainText(
-    "Recebemos seu contato",
-  );
+  await expect(page.locator("#contato")).toBeVisible();
+  await expect(page.locator("#newsletter")).toBeVisible();
 });
 
 test("preferência por movimento reduzido mantém o conteúdo acessível", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(page.locator(".reveal-pending")).toHaveCount(0);
+  // Marquee decorativo para de se mover; o conteúdo continua legível.
   expect(
-    await page.locator(".product-window").evaluate((el) => getComputedStyle(el).animationName),
+    await page
+      .locator(".dg-marquee-track")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName),
   ).toBe("none");
-  await page.locator("summary").filter({ hasText: "O que é Aferi?" }).click();
-  await expect(page.getByText(/É o nome da tecnologia B2B/)).toBeVisible();
+  await page.locator("summary").filter({ hasText: "Vocês compram o meu lote?" }).click();
+  await expect(page.getByText(/Nós não compramos celulares/)).toBeVisible();
 });
