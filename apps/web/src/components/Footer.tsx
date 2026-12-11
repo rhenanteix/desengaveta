@@ -2,8 +2,49 @@ import Link from "next/link";
 import { b2bBrand, consumerBrand, instagramUrl } from "@/lib/brands";
 import { t } from "@/lib/i18n";
 import { isPricesVerified } from "@/lib/prices";
+import { NewsletterForm } from "@/components/landing/LandingForms";
+import FooterSwitch from "@/components/FooterSwitch";
+
+// Footer da landing UX Pilot (só na home): logo, navegação, contato, newsletter.
+function LandingFooter() {
+  return (
+    <footer className="border-t border-uv-soft bg-uv-bg text-uv-ink">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
+        <div>
+          <img
+            src="/brand/logo-landing.png"
+            alt="desengaveta"
+            width={1110}
+            height={368}
+            className="h-14 w-auto"
+          />
+          <p className="mt-3 text-sm text-[#4a4560]">Seu celular parado, com preço justo.</p>
+        </div>
+        <nav aria-label="Navegação do rodapé" className="flex flex-col gap-2.5 text-sm">
+          <p className="font-bold">Navegação</p>
+          <Link href="/#como-funciona" className="text-[#4a4560] hover:text-uv">Como funciona</Link>
+          <Link href="/#grading" className="text-[#4a4560] hover:text-uv">Grading</Link>
+          <Link href="/#empresas" className="text-[#4a4560] hover:text-uv">Empresas</Link>
+        </nav>
+        <nav aria-label="Contato" className="flex flex-col gap-2.5 text-sm">
+          <p className="font-bold">Contato</p>
+          <Link href="/#contato" className="text-[#4a4560] hover:text-uv">Fale com a gente</Link>
+          <Link href="/privacidade" className="text-[#4a4560] hover:text-uv">Privacidade</Link>
+        </nav>
+        <div id="newsletter" className="scroll-mt-24">
+          <p className="mb-3 text-sm font-bold">Newsletter</p>
+          <NewsletterForm />
+        </div>
+      </div>
+    </footer>
+  );
+}
 
 export default function Footer() {
+  return <FooterSwitch landing={<LandingFooter />} app={<AppFooter />} />;
+}
+
+function AppFooter() {
   return (
     <footer className="border-t border-line bg-white/70 dark:border-stone-700 dark:bg-stone-900/60">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,13 +1,13 @@
-// Cabeçalho da landing: navegação e contato. Sem login/cadastro aqui —
-// os portais internos existem, mas não são promovidos na landing
+// Cabeçalho: landing UX Pilot na home; demais páginas mantêm o header do app.
+// Sem login/cadastro na landing — portais internos não são promovidos aqui
 // (posicionamento Marco A: avaliamos e orientamos; quem compra/vende são
 // as empresas parceiras). Ver docs/decisions/0011-posicionamento-sem-vitrine.md.
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { consumerBrand } from "@/lib/brands";
-import { instagramUrl } from "@/lib/brands";
+import { consumerBrand, instagramUrl } from "@/lib/brands";
 import { t } from "@/lib/i18n";
 
 const links = [
@@ -19,7 +19,45 @@ const links = [
   { label: t.nav.faq, href: "/#faq" },
 ];
 
+
+// Header da landing UX Pilot (só na home): logo, nav central, botão Simular.
+function LandingHeader() {
+  return (
+    <header className="sticky top-0 z-40 border-b border-uv-soft bg-uv-bg/90 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+        <Link href="/" aria-label="Desengaveta — início" className="shrink-0">
+          <img
+            src="/brand/logo-landing.png"
+            alt="desengaveta"
+            width={1110}
+            height={368}
+            className="h-11 w-auto sm:h-12"
+          />
+        </Link>
+        <nav
+          aria-label="Navegação principal"
+          className="hidden items-center gap-8 text-sm font-medium text-uv-ink md:flex"
+        >
+          <Link href="/#como-funciona" className="hover:text-uv">Como funciona</Link>
+          <Link href="/#grading" className="hover:text-uv">Grading</Link>
+          <Link href="/#empresas" className="hover:text-uv">Empresas</Link>
+          <Link href="/#faq" className="hover:text-uv">FAQ</Link>
+        </nav>
+        <Link href="/simulador" className="uxp-btn uxp-btn-primary shrink-0 !px-6 !py-2.5 text-sm">
+          Simular
+        </Link>
+      </div>
+    </header>
+  );
+}
+
 export default function Header() {
+  const pathname = usePathname();
+  if (pathname === "/") return <LandingHeader />;
+  return <AppHeader />;
+}
+
+function AppHeader() {
   const [open, setOpen] = useState(false);
   const instaHandle = (() => {
     try {

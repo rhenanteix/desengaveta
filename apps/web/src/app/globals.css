@@ -27,6 +27,11 @@ body {
   color: var(--fg);
 }
 
+/* Landing UX Pilot: fundo lavanda até a borda da janela */
+body:has(.uxp) {
+  background-color: #f5f3ff;
+}
+
 .dark body {
   background-color: #1d1712;
   color: #f3ead9;
@@ -212,4 +217,43 @@ body {
 .dg-reveal.dg-in { transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) {
   .dg-float-a,.dg-jump,.dg-offer-in { animation:none !important; }
+}
+
+/* --- Landing UX Pilot: violeta/lavanda, botões pill, cantos redondos --- */
+.uxp { background-color: #f5f3ff; color: #211d33; }
+.uxp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+  border-radius: 999px; padding: 0.8rem 1.6rem; font-weight: 600; font-size: 0.95rem;
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.uxp-btn:hover { transform: translateY(-2px); }
+.uxp-btn:active { transform: translateY(0); }
+.uxp-btn:disabled { opacity: 0.55; transform: none; }
+.uxp-btn-primary { background: #6c4cf1; color: #fff; box-shadow: 0 12px 24px -12px rgba(108, 76, 241, 0.65); }
+.uxp-btn-primary:hover { background: #5838d6; }
+.uxp-btn-outline { border: 2px solid #6c4cf1; color: #6c4cf1; background: transparent; }
+.uxp-btn-outline:hover { background: #ede9ff; }
+.uxp-btn-lavender { background: #ddd2ff; color: #5838d6; }
+.uxp-btn-lavender:hover { background: #cdbcfc; }
+.uxp-input {
+  width: 100%; border-radius: 0.9rem; border: 1px solid #ddd6f5; background: #fff;
+  padding: 0.75rem 1rem; font-size: 0.95rem; color: #211d33;
+}
+.uxp-input::placeholder { color: #a79fc4; }
+.uxp-input:focus { border-color: #6c4cf1; outline: 3px solid rgba(108, 76, 241, 0.25); outline-offset: 0; }
+.uxp-card { background: #fff; border-radius: 1.75rem; box-shadow: 0 24px 48px -24px rgba(108, 76, 241, 0.25); }
+.uxp-lift { transition: transform 0.25s ease, box-shadow 0.25s ease; }
+.uxp-lift:hover { transform: translateY(-4px); box-shadow: 0 28px 48px -24px rgba(108, 76, 241, 0.35); }
+.uxp details > summary { list-style: none; cursor: pointer; }
+.uxp details > summary::-webkit-details-marker { display: none; }
+.uxp details .uxp-plus { transition: transform 0.25s ease; }
+.uxp details[open ] .uxp-plus { transform: rotate(45deg); }
+@keyframes uxp-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.uxp-bar { transform-origin: left; animation: uxp-bar 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes uxp-price { from { opacity: 0.35; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.uxp-price { animation: uxp-price 0.35s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .uxp-btn, .uxp-lift, .uxp details .uxp-plus { transition: none; }
+  .uxp-btn:hover, .uxp-lift:hover { transform: none; }
+  .uxp-bar, .uxp-price { animation: none; }
 }

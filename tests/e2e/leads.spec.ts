@@ -5,31 +5,30 @@ test("landing não promove login nem cadastro", async ({ page }) => {
   await expect(page.getByRole("link", { name: /^entrar$/i })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /cadastr/i })).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: /nossos produtos/i }),
+    page.getByRole("heading", { name: /quem já desengavetou/i }),
   ).toBeVisible();
 });
 
 test("formulário de contato grava lead com consentimento", async ({ page }) => {
   await page.goto("/#contato");
-  const form = page.locator("form").filter({ has: page.getByLabel(/sua mensagem/i) });
+  const form = page.locator("form").filter({ has: page.getByLabel(/^mensagem/i) });
   await form.getByLabel(/^nome/i).fill("Pessoa Teste");
   await form.getByLabel(/^e-mail/i).fill("contato-teste@exemplo.com");
-  await form.getByLabel(/eu sou/i).selectOption("company");
-  await form.getByLabel(/sua mensagem/i).fill("Temos celulares parados na empresa.");
+  await form.getByLabel(/^mensagem/i).fill("Temos celulares parados na empresa.");
   await form.getByLabel(/concordo/i).check();
   await form.getByRole("button", { name: /enviar mensagem/i }).click();
-  await expect(page.getByText(/mensagem recebida/i)).toBeVisible();
+  await expect(page.getByText(/mensagem enviada/i)).toBeVisible();
 });
 
 test("newsletter grava lead só com e-mail e consentimento", async ({ page }) => {
   await page.goto("/#newsletter");
   const form = page
     .locator("form")
-    .filter({ has: page.getByRole("button", { name: /quero receber/i }) });
-  await form.getByLabel(/^e-mail/i).fill("newsletter-teste@exemplo.com");
+    .filter({ has: page.getByRole("button", { name: /assinar newsletter/i }) });
+  await form.getByLabel(/seu e-mail/i).fill("newsletter-teste@exemplo.com");
   await form.getByLabel(/concordo/i).check();
-  await form.getByRole("button", { name: /quero receber/i }).click();
-  await expect(page.getByText(/você entrou/i)).toBeVisible();
+  await form.getByRole("button", { name: /assinar newsletter/i }).click();
+  await expect(page.getByText(/inscrição feita/i)).toBeVisible();
 });
 
 test("interesse B2B grava lead", async ({ page }) => {
