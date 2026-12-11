@@ -1,0 +1,4 @@
+imei,brand,model,storage_gb,acquired_year,declared_grade,accessories,mdm_status,asset_tag,cost_center
+490154203237518,Apple,iPhone 13,128,2022,G2,carregador;cabo,unlocked,AT-001,TI
+356938035643809,Samsung,Galaxy A54,128,2023,G3,,unknown,AT-002,Vendas
+867400022047199,Motorola,Moto G84,256,2023,G2,,locked,AT-003,TI

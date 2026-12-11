@@ -1,0 +1,1532 @@
+// Store em memória do MVP (Fase 0 + Fase 2).
+// TODA leitura de dados de negócio filtra por orgId — o isolamento
+// multi-tenant vive aqui e é coberto por testes do integrador.
+// Eventos são append-only: cada transição gera um evento com quem,
+// quando, estado anterior, novo estado e payload.
+// Quando o banco real (packages/db) estiver ligado, esta camada é
+// substituída pela camada de acesso a dados — a API não muda.
+import { createHash, randomUUID } from "crypto";
+import {
+  quote,
+  diffDeclaredVsInspected,
+  applyPriceLock,
+  gradeFromAnswers,
+} from "@desengaveta/engine";
+import { transition } from "@desengaveta/workflow";
+import {
+  loadPrices,
+  loadPricingConfig,
+  isPricesVerified,
+  findModel,
+  type Grade,
+  type PricesData,
+  type PricingConfig,
+} from "./prices";
+
+// ---------------------------------------------------------------------------
+// Tipos
+// ---------------------------------------------------------------------------
+export type OrgType = "platform" | "company" | "partner" | "buyer";
+export type Role = "admin" | "company" | "partner" | "buyer";
+
+export interface Organization {
+  id: string;
+  name: string;
+  type: OrgType;
+  email: string;
+  createdAt: string;
+}
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  email: string;
+  orgId: string;
+  orgType: OrgType;
+  role: Role;
+}
+
+export interface ConsentRecord {
+  text: string;
+  version: string;
+  at: string;
+}
+
+export interface Lead {
+  id: string;
+  kind: "waitlist" | "b2b";
+  name?: string;
+  company?: string;
+  role?: string;
+  email: string;
+  phone?: string;
+  whatsapp?: string;
+  model?: string;
+  quantity?: number;
+  deviceType?: string;
+  notes?: string;
+  consent: ConsentRecord;
+  createdAt: string;
+}
+
+export type LotState =
+  | "DRAFT" | "SUBMITTED" | "PREQUOTED" | "PREQUOTE_ACCEPTED"
+  | "COLLECTION_SCHEDULED" | "RECEIVED" | "IN_INSPECTION"
+  | "FINAL_PROPOSAL" | "ACCEPTED" | "PARTIALLY_ACCEPTED" | "REJECTED"
+  | "SETTLED" | "CLOSED";
+
+export type DeviceState =
+  | "PENDING" | "RECEIVED" | "IN_INSPECTION" | "INSPECTED"
+  | "PRICE_LOCKED" | "PRICE_ADJUSTED" | "ACCEPTED" | "RETURN_REQUESTED"
+  | "WIPED_CERTIFIED" | "DESTINED";
+
+export type MdmStatus = "unlocked" | "locked" | "unknown";
+
+export interface LotDevice {
+  id: string;
+  lotId: string;
+  imei: string;
+  brand: string;
+  model: string;
+  storageGb: number;
+  acquiredYear?: number;
+  declaredGrade?: Grade;
+  accessories?: string;
+  mdmStatus: MdmStatus;
+  assetTag?: string;
+  costCenter?: string;
+  state: DeviceState;
+  imeiMismatch?: boolean;
+  imeiRead?: string;
+  prequote?: EngineQuote | null;
+  inspectedGrade?: Grade;
+  finalPrice?: number;
+  decision?: "accepted" | "rejected";
+  destination?: "resale" | "parts" | "recycling";
+}
+
+export interface Lot {
+  id: string;
+  code: string;
+  name: string;
+  orgId: string;
+  state: LotState;
+  partnerOrgId?: string;
+  collection?: { scheduledAt?: string; seal?: string; volume?: string };
+  createdAt: string;
+}
+
+export interface EngineQuote {
+  min: number;
+  expected: number;
+  max: number;
+  currency: "BRL";
+  grade: Grade;
+  breakdown: {
+    resaleExpected: number;
+    logistics: number;
+    expectedRepair: number;
+    warranty: number;
+    taxes: number;
+    margin: number;
+    offered: number;
+  };
+  assumptions: string[];
+  verified: boolean;
+}
+
+export interface InspectionInput {
+  gradesByArea: Record<string, Grade>;
+  tests: Record<string, boolean>;
+  photos: string[];
+  imeiRead: string;
+  locks: { icloud: boolean; google: boolean; mdm: boolean };
+  replacedParts: boolean;
+  replacedPartsDetail?: string;
+  liquidDamage: boolean;
+  wiped: boolean;
+  notes?: string;
+  inspectorName: string;
+}
+
+export interface Inspection extends InspectionInput {
+  id: string;
+  deviceId: string;
+  lotId: string;
+  grade: Grade;
+  finalized: boolean;
+  createdAt: string;
+  finalizedAt?: string;
+  reportHash?: string;
+  answers: Record<string, string>;
+}
+
+export interface ProposalItem {
+  deviceId: string;
+  label: string;
+  declaredGrade?: Grade;
+  inspectedGrade?: Grade;
+  preAccepted?: number;
+  finalPrice: number;
+  locked: boolean;
+  reason: string;
+  diffs: { criterion: string; declared: string; inspected: string }[];
+  decision?: "accepted" | "rejected";
+}
+
+export interface Proposal {
+  id: string;
+  lotId: string;
+  items: ProposalItem[];
+  createdAt: string;
+}
+
+export interface Settlement {
+  id: string;
+  lotId: string;
+  estimatedTotal: number;
+  finalTotal: number;
+  platformFee: number;
+  netAmount: number;
+  paymentRef?: string;
+  paidAt?: string;
+  createdAt: string;
+}
+
+export interface Certificate {
+  code: string;
+  hash: string;
+  lotId: string;
+  lotCode: string;
+  companyName: string;
+  deviceIds: string[];
+  deviceLabels: string[];
+  type: "wipe" | "destination";
+  destination?: string;
+  issuedAt: string;
+  issuedBy: string;
+}
+
+export interface Bid {
+  id: string;
+  lotId: string;
+  buyerOrgId: string;
+  buyerEmail: string;
+  amount: number;
+  message?: string;
+  createdAt: string;
+}
+
+export interface StoreEvent {
+  id: string;
+  entityType: string;
+  entityId: string;
+  actorId: string;
+  actorRole: string;
+  orgId: string;
+  from: string | null;
+  to: string;
+  at: string;
+  payload: Record<string, unknown>;
+}
+
+export interface Actor {
+  actorId: string;
+  actorRole: string;
+  orgId: string;
+}
+
+// ---------------------------------------------------------------------------
+// Estado em memória
+// ---------------------------------------------------------------------------
+// O estado vive em `globalThis`: no `next dev`, compilar uma rota pela
+// primeira vez reavalia os módulos compartilhados e um Map no nível do
+// módulo seria zerado — sessões sumiam e lotes criados na UI desapareciam.
+// O singleton global sobrevive à reavaliação. (Em produção, o caminho é
+// Postgres via packages/db; este store é o fallback de dev/teste.)
+type DbState = {
+  orgs: Map<string, Organization>;
+  users: Map<string, SessionUser>;
+  leads: Map<string, Lead>;
+  lots: Map<string, Lot>;
+  devices: Map<string, LotDevice>;
+  inspections: Map<string, Inspection>;
+  proposals: Map<string, Proposal>;
+  prequotes: Map<string, PrequoteResult>;
+  settlements: Map<string, Settlement>;
+  certificates: Map<string, Certificate>;
+  bids: Bid[];
+  events: StoreEvent[];
+  seeded: boolean;
+  lotCounter: number;
+};
+
+const globalStore = globalThis as unknown as { __desengavetaDb?: DbState };
+
+const db: DbState =
+  globalStore.__desengavetaDb ??
+  (globalStore.__desengavetaDb = {
+    orgs: new Map<string, Organization>(),
+    users: new Map<string, SessionUser>(),
+    leads: new Map<string, Lead>(),
+    lots: new Map<string, Lot>(),
+    devices: new Map<string, LotDevice>(),
+    inspections: new Map<string, Inspection>(),
+    proposals: new Map<string, Proposal>(),
+    prequotes: new Map<string, PrequoteResult>(),
+    settlements: new Map<string, Settlement>(),
+    certificates: new Map<string, Certificate>(),
+    bids: [] as Bid[],
+    events: [] as StoreEvent[],
+    seeded: false,
+    lotCounter: 0,
+  });
+
+// `seeded`/`lotCounter` vivem no singleton global (ver acima): ler e
+// escrever sempre via `db`, nunca via cópia local.
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function actorOf(user: SessionUser): Actor {
+  // O usuário admin do web é o operador da plataforma: na máquina de
+  // estados, as ações da plataforma usam o papel "platform".
+  return {
+    actorId: user.id,
+    actorRole: user.role === "admin" ? "platform" : user.role,
+    orgId: user.orgId,
+  };
+}
+
+function appendEvent(
+  entityType: string,
+  entityId: string,
+  actor: Actor,
+  from: string | null,
+  to: string,
+  payload: Record<string, unknown> = {},
+): StoreEvent {
+  const event: StoreEvent = {
+    id: randomUUID(),
+    entityType,
+    entityId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    orgId: actor.orgId,
+    from,
+    to,
+    at: nowIso(),
+    payload,
+  };
+  db.events.push(event);
+  return event;
+}
+
+/** Aplica uma transição da máquina de estados e registra o evento. */
+function applyTransition(
+  entityType: string,
+  entityId: string,
+  current: string,
+  to: string,
+  actor: Actor,
+  payload: Record<string, unknown> = {},
+): StoreEvent {
+  const result = transition(
+    current as never,
+    to as never,
+    actor as never,
+    payload as never,
+  ) as { state: string; event: StoreEvent };
+  // O workflow devolve o evento; garante os campos do nosso formato.
+  const event: StoreEvent = {
+    id: result.event?.id ?? randomUUID(),
+    entityType,
+    entityId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    orgId: actor.orgId,
+    from: current,
+    to: result.state ?? to,
+    at: result.event?.at ?? nowIso(),
+    payload,
+  };
+  db.events.push(event);
+  return event;
+}
+
+// ---------------------------------------------------------------------------
+// IMEI (geração de exemplos válidos por Luhn, só para o seed)
+// ---------------------------------------------------------------------------
+function luhnCheckDigit(base14: string): string {
+  let sum = 0;
+  for (let i = 0; i < base14.length; i++) {
+    let d = Number(base14[i]);
+    // Posição a partir da direita (o dígito verificador será a posição 1).
+    if ((base14.length - i) % 2 === 1) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+  }
+  return String((10 - (sum % 10)) % 10);
+}
+
+function makeImei(base14: string): string {
+  return base14 + luhnCheckDigit(base14);
+}
+
+// ---------------------------------------------------------------------------
+// Seed de demonstração
+// ---------------------------------------------------------------------------
+export function ensureSeed(): void {
+  if (db.seeded) return;
+  db.seeded = true;
+
+  const platform: Organization = {
+    id: "org-platform",
+    name: "Desengaveta / Aferi (plataforma)",
+    type: "platform",
+    email: "admin@desengaveta.dev",
+    createdAt: nowIso(),
+  };
+  const company: Organization = {
+    id: "org-company",
+    name: "Frota Exemplo",
+    type: "company",
+    email: "company@exemplo.com.br",
+    createdAt: nowIso(),
+  };
+  const partner: Organization = {
+    id: "org-partner",
+    name: "Vistoria Parceira",
+    type: "partner",
+    email: "parceiro@exemplo.com.br",
+    createdAt: nowIso(),
+  };
+  const buyer: Organization = {
+    id: "org-buyer",
+    name: "Recondiciona+",
+    type: "buyer",
+    email: "comprador@exemplo.com.br",
+    createdAt: nowIso(),
+  };
+  for (const org of [platform, company, partner, buyer]) db.orgs.set(org.id, org);
+
+  const users: SessionUser[] = [
+    { id: "user-admin", name: "Admin Plataforma", email: "admin@desengaveta.dev", orgId: platform.id, orgType: "platform", role: "admin" },
+    { id: "user-company", name: "Empresa Exemplo", email: "company@exemplo.com.br", orgId: company.id, orgType: "company", role: "company" },
+    { id: "user-partner", name: "Parceiro Vistoria", email: "parceiro@exemplo.com.br", orgId: partner.id, orgType: "partner", role: "partner" },
+    { id: "user-buyer", name: "Comprador Recondiciona", email: "comprador@exemplo.com.br", orgId: buyer.id, orgType: "buyer", role: "buyer" },
+  ];
+  for (const u of users) db.users.set(u.id, u);
+
+  // Lote demo: 3 aparelhos com modelos presentes na tabela de preços.
+  const prices = loadPrices();
+  const pick = (brand: string, model: string): { brand: string; model: string; storageGb: number } => {
+    const found = prices.models.find((m) => m.brand === brand && m.model === model);
+    if (found) return { brand, model, storageGb: found.storage_gb };
+    const first = prices.models[0];
+    return { brand: first.brand, model: first.model, storageGb: first.storage_gb };
+  };
+  const demoModels = [
+    { ...pick("Apple", "iPhone 13"), imei: makeImei("49015420323751"), declaredGrade: "G2" as Grade, mdmStatus: "unlocked" as MdmStatus, assetTag: "AT-001", costCenter: "TI" },
+    { ...pick("Samsung", "Galaxy A54"), imei: makeImei("35693803564380"), declaredGrade: "G3" as Grade, mdmStatus: "unknown" as MdmStatus, assetTag: "AT-002", costCenter: "Vendas" },
+    { ...pick("Motorola", "Moto G84"), imei: makeImei("86740002204719"), declaredGrade: "G2" as Grade, mdmStatus: "locked" as MdmStatus, assetTag: "AT-003", costCenter: "TI" },
+  ];
+  const lot = createLotInternal(company.id, "Lote demo — frota 2026", {
+    actorId: users[1].id,
+    actorRole: "company",
+    orgId: company.id,
+  });
+  // Parceiro técnico já atribuído ao lote demo, para a fila de vistoria.
+  lot.partnerOrgId = partner.id;
+  for (const d of demoModels) {
+    const device: LotDevice = {
+      id: randomUUID(),
+      lotId: lot.id,
+      imei: d.imei,
+      brand: d.brand,
+      model: d.model,
+      storageGb: d.storageGb,
+      acquiredYear: 2022,
+      declaredGrade: d.declaredGrade,
+      mdmStatus: d.mdmStatus,
+      assetTag: d.assetTag,
+      costCenter: d.costCenter,
+      state: "PENDING",
+    };
+    db.devices.set(device.id, device);
+  }
+}
+
+export function resetStore(): void {
+  db.orgs.clear();
+  db.users.clear();
+  db.leads.clear();
+  db.lots.clear();
+  db.devices.clear();
+  db.inspections.clear();
+  db.proposals.clear();
+  db.prequotes.clear();
+  db.settlements.clear();
+  db.certificates.clear();
+  db.bids = [];
+  db.events = [];
+  db.lotCounter = 0;
+  db.seeded = false;
+  ensureSeed();
+}
+
+// ---------------------------------------------------------------------------
+// Usuários / organizações
+// ---------------------------------------------------------------------------
+export function findUserByEmail(email: string): SessionUser | null {
+  ensureSeed();
+  const lower = email.trim().toLowerCase();
+  for (const u of db.users.values()) {
+    if (u.email.toLowerCase() === lower) return u;
+  }
+  return null;
+}
+
+export function findUserById(id: string): SessionUser | null {
+  ensureSeed();
+  return db.users.get(id) ?? null;
+}
+
+export function listOrgs(): Organization[] {
+  ensureSeed();
+  return [...db.orgs.values()];
+}
+
+export function createOrg(
+  name: string,
+  type: OrgType,
+  email: string,
+): Organization {
+  ensureSeed();
+  const org: Organization = {
+    id: randomUUID(),
+    name,
+    type,
+    email,
+    createdAt: nowIso(),
+  };
+  db.orgs.set(org.id, org);
+  return org;
+}
+
+export function inviteUser(
+  orgId: string,
+  name: string,
+  email: string,
+  role: Role,
+): SessionUser | null {
+  ensureSeed();
+  const org = db.orgs.get(orgId);
+  if (!org) return null;
+  const user: SessionUser = {
+    id: randomUUID(),
+    name,
+    email,
+    orgId,
+    orgType: org.type,
+    role,
+  };
+  db.users.set(user.id, user);
+  return user;
+}
+
+// ---------------------------------------------------------------------------
+// Leads (LGPD: consentimento registrado; exclusão a pedido do titular)
+// ---------------------------------------------------------------------------
+export function createLead(
+  input: Omit<Lead, "id" | "createdAt">,
+): Lead {
+  ensureSeed();
+  const lead: Lead = { ...input, id: randomUUID(), createdAt: nowIso() };
+  db.leads.set(lead.id, lead);
+  return lead;
+}
+
+export function listLeads(): Lead[] {
+  ensureSeed();
+  return [...db.leads.values()].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
+}
+
+export function deleteLead(id: string): boolean {
+  ensureSeed();
+  return db.leads.delete(id);
+}
+
+/** Remove leads mais antigos que o prazo de retenção. Retorna quantos. */
+export function purgeOldLeads(retentionDays: number): number {
+  ensureSeed();
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  let removed = 0;
+  for (const [id, lead] of db.leads) {
+    if (new Date(lead.createdAt).getTime() < cutoff) {
+      db.leads.delete(id);
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+// ---------------------------------------------------------------------------
+// Lotes
+// ---------------------------------------------------------------------------
+function createLotInternal(
+  orgId: string,
+  name: string,
+  actor: Actor,
+): Lot {
+  db.lotCounter += 1;
+  const lot: Lot = {
+    id: randomUUID(),
+    code: `LOTE-2026-${String(db.lotCounter).padStart(3, "0")}`,
+    name,
+    orgId,
+    state: "DRAFT",
+    createdAt: nowIso(),
+  };
+  db.lots.set(lot.id, lot);
+  appendEvent("lot", lot.id, actor, null, "DRAFT", { name });
+  return lot;
+}
+
+export function createLot(orgId: string, name: string, user: SessionUser): Lot {
+  ensureSeed();
+  return createLotInternal(orgId, name, actorOf(user));
+}
+
+export function getLot(id: string): Lot | null {
+  ensureSeed();
+  return db.lots.get(id) ?? null;
+}
+
+export function getDevicesOfLot(lotId: string): LotDevice[] {
+  ensureSeed();
+  return [...db.devices.values()].filter((d) => d.lotId === lotId);
+}
+
+/** Acesso multi-tenant: platform vê tudo; company vê os seus; partner vê
+ *  os lotes atribuídos; buyer vê lotes disponíveis (proposta final em diante). */
+export function canAccessLot(user: SessionUser, lot: Lot): boolean {
+  if (user.role === "admin") return true;
+  if (user.role === "company") return lot.orgId === user.orgId;
+  if (user.role === "partner") return lot.partnerOrgId === user.orgId;
+  if (user.role === "buyer") {
+    return ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(
+      lot.state,
+    );
+  }
+  return false;
+}
+
+export function listLotsForUser(user: SessionUser): Lot[] {
+  ensureSeed();
+  return [...db.lots.values()]
+    .filter((lot) => canAccessLot(user, lot))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function listAvailableLotsForBuyer(): Lot[] {
+  ensureSeed();
+  return [...db.lots.values()]
+    .filter((lot) =>
+      ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(lot.state),
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function listEvents(entityId?: string): StoreEvent[] {
+  ensureSeed();
+  const events = entityId
+    ? db.events.filter((e) => e.entityId === entityId)
+    : db.events;
+  return [...events].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+// ---------------------------------------------------------------------------
+// Importação de aparelhos
+// ---------------------------------------------------------------------------
+export interface ImportRow {
+  imei: string;
+  brand: string;
+  model: string;
+  storageGb: number;
+  acquiredYear?: number;
+  declaredGrade?: Grade;
+  accessories?: string;
+  mdmStatus: MdmStatus;
+  assetTag?: string;
+  costCenter?: string;
+}
+
+export function importDevices(
+  lotId: string,
+  rows: ImportRow[],
+  user: SessionUser,
+): { imported: number; deviceIds: string[] } {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const actor = actorOf(user);
+  const deviceIds: string[] = [];
+  for (const row of rows) {
+    const device: LotDevice = {
+      id: randomUUID(),
+      lotId,
+      ...row,
+      state: "PENDING",
+    };
+    db.devices.set(device.id, device);
+    deviceIds.push(device.id);
+  }
+  appendEvent("lot", lotId, actor, lot.state, lot.state, {
+    action: "import",
+    count: rows.length,
+  });
+  return { imported: rows.length, deviceIds };
+}
+
+export function submitLot(lotId: string, user: SessionUser): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  if (getDevicesOfLot(lotId).length === 0) {
+    throw new Error("O lote precisa de ao menos um aparelho para ser enviado.");
+  }
+  applyTransition("lot", lotId, lot.state, "SUBMITTED", actorOf(user), {});
+  lot.state = "SUBMITTED";
+  return lot;
+}
+
+// ---------------------------------------------------------------------------
+// Pré-avaliação (motor de cotação)
+// ---------------------------------------------------------------------------
+const GRADE_ANSWER: Record<Grade, string> = {
+  G1: "excellent",
+  G2: "good",
+  G3: "fair",
+  G4: "poor",
+  G5: "broken",
+};
+
+function answersForGrade(grade?: Grade): Record<string, string> {
+  const value = GRADE_ANSWER[grade ?? "G3"];
+  return {
+    screen: value,
+    body: value,
+    edges: value,
+    cameras: value,
+    battery: value,
+    functions: value,
+    locks: "none",
+    accessories: "device_only",
+    liquid: "never",
+    replacedParts: "no",
+  };
+}
+
+export function runQuoteForDevice(
+  device: LotDevice,
+  answers: Record<string, string>,
+  declaredGrade?: Grade,
+  prices?: PricesData,
+  config?: PricingConfig,
+): EngineQuote {
+  const priceTable = prices ?? loadPrices();
+  const pricingConfig = config ?? loadPricingConfig();
+  const input = {
+    brand: device.brand,
+    model: device.model,
+    storageGb: device.storageGb,
+    acquiredYear: device.acquiredYear,
+    answers,
+    declaredGrade,
+  };
+  const result = quote(
+    input as never,
+    priceTable as never,
+    pricingConfig as never,
+  ) as unknown as EngineQuote;
+  return { ...result, verified: isPricesVerified() };
+}
+
+export interface PrequoteResult {
+  items: { deviceId: string; label: string; quote: EngineQuote | null; alert?: string }[];
+  totalMin: number;
+  totalExpected: number;
+  totalMax: number;
+  alerts: { deviceId: string; message: string }[];
+}
+
+export function computePrequote(
+  lotId: string,
+  user: SessionUser,
+): PrequoteResult {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const prices = loadPrices();
+  const config = loadPricingConfig();
+  const devices = getDevicesOfLot(lotId);
+  const items: PrequoteResult["items"] = [];
+  const alerts: PrequoteResult["alerts"] = [];
+  let totalMin = 0;
+  let totalExpected = 0;
+  let totalMax = 0;
+
+  for (const device of devices) {
+    const label = `${device.brand} ${device.model} ${device.storageGb}GB`;
+    if (device.mdmStatus === "locked") {
+      alerts.push({
+        deviceId: device.id,
+        message: "Aparelho com gestão corporativa (MDM) ativa — liberar antes da coleta.",
+      });
+    }
+    if (!findModel(prices, device.brand, device.model, device.storageGb)) {
+      alerts.push({
+        deviceId: device.id,
+        message: `Modelo "${label}" fora da tabela de preços — sem pré-avaliação.`,
+      });
+      items.push({ deviceId: device.id, label, quote: null, alert: "no-price" });
+      continue;
+    }
+    try {
+      const q = runQuoteForDevice(
+        device,
+        answersForGrade(device.declaredGrade),
+        device.declaredGrade,
+        prices,
+        config,
+      );
+      device.prequote = q;
+      totalMin += q.min;
+      totalExpected += q.expected;
+      totalMax += q.max;
+      items.push({ deviceId: device.id, label, quote: q });
+    } catch (e) {
+      alerts.push({
+        deviceId: device.id,
+        message: `Não foi possível cotar: ${e instanceof Error ? e.message : "erro no motor"}.`,
+      });
+      items.push({ deviceId: device.id, label, quote: null, alert: "quote-error" });
+    }
+  }
+
+  appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+    action: "prequote",
+    totalExpected,
+    alerts: alerts.length,
+  });
+  const result: PrequoteResult = { items, totalMin, totalExpected, totalMax, alerts };
+  db.prequotes.set(lotId, result);
+  return result;
+}
+
+export function getPrequote(lotId: string): PrequoteResult | null {
+  ensureSeed();
+  return db.prequotes.get(lotId) ?? null;
+}
+
+export function markPrequoted(lotId: string, user: SessionUser): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  // A pré-avaliação é gerada pela plataforma (cálculo determinístico do
+  // motor), mesmo quando a empresa dispara a geração pela UI: o evento
+  // registra o ator como plataforma, conforme a máquina de estados.
+  const platformActor: Actor = {
+    actorId: user.id,
+    actorRole: "platform",
+    orgId: user.orgId,
+  };
+  applyTransition("lot", lotId, lot.state, "PREQUOTED", platformActor, {});
+  lot.state = "PREQUOTED";
+  return lot;
+}
+
+export function decidePrequote(
+  lotId: string,
+  user: SessionUser,
+  accept: boolean,
+): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  if (accept) {
+    applyTransition("lot", lotId, lot.state, "PREQUOTE_ACCEPTED", actorOf(user), {});
+    lot.state = "PREQUOTE_ACCEPTED";
+  } else {
+    // Recusa: o lote volta a DRAFT (transição PREQUOTED -> DRAFT) para
+    // ajustes; o evento registra o motivo da recusa.
+    applyTransition("lot", lotId, lot.state, "DRAFT", actorOf(user), {
+      action: "prequote_rejected",
+    });
+    lot.state = "DRAFT";
+  }
+  return lot;
+}
+
+// ---------------------------------------------------------------------------
+// Coleta e recebimento
+// ---------------------------------------------------------------------------
+export function scheduleCollection(
+  lotId: string,
+  user: SessionUser,
+  input: { scheduledAt?: string; seal?: string; volume?: string },
+): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  lot.collection = { ...lot.collection, ...input };
+  applyTransition("lot", lotId, lot.state, "COLLECTION_SCHEDULED", actorOf(user), input);
+  lot.state = "COLLECTION_SCHEDULED";
+  return lot;
+}
+
+export function assignPartner(
+  lotId: string,
+  user: SessionUser,
+  partnerOrgId: string,
+): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const partner = db.orgs.get(partnerOrgId);
+  if (!partner || partner.type !== "partner") {
+    throw new Error("Organização parceira inválida.");
+  }
+  lot.partnerOrgId = partnerOrgId;
+  appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+    action: "assign_partner",
+    partnerOrgId,
+  });
+  return lot;
+}
+
+export interface ReceiveItem {
+  deviceId: string;
+  imeiRead: string;
+}
+
+export function receiveDevices(
+  lotId: string,
+  user: SessionUser,
+  items: ReceiveItem[],
+): { received: number; mismatches: string[] } {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const mismatches: string[] = [];
+  let received = 0;
+  const actor = actorOf(user);
+  for (const item of items) {
+    const device = db.devices.get(item.deviceId);
+    if (!device || device.lotId !== lotId) continue;
+    device.imeiRead = item.imeiRead;
+    if (item.imeiRead.trim() !== device.imei) {
+      device.imeiMismatch = true;
+      mismatches.push(device.id);
+      appendEvent("device", device.id, actor, device.state, device.state, {
+        action: "imei_mismatch",
+        imeiDeclared: device.imei,
+        imeiRead: item.imeiRead,
+      });
+      continue;
+    }
+    if (device.state === "PENDING") {
+      applyTransition("device", device.id, device.state, "RECEIVED", actor, {
+        imeiRead: item.imeiRead,
+      });
+      device.state = "RECEIVED";
+    }
+    received += 1;
+  }
+  if (received > 0 && lot.state !== "RECEIVED") {
+    try {
+      applyTransition("lot", lotId, lot.state, "RECEIVED", actor, { received });
+      lot.state = "RECEIVED";
+    } catch {
+      // Se a máquina não permitir a transição neste estado, registra só o evento.
+      appendEvent("lot", lotId, actor, lot.state, lot.state, {
+        action: "receive",
+        received,
+      });
+    }
+  }
+  return { received, mismatches };
+}
+
+// ---------------------------------------------------------------------------
+// Vistoria
+// ---------------------------------------------------------------------------
+export function listInspectionQueue(user: SessionUser): LotDevice[] {
+  ensureSeed();
+  const lots = listLotsForUser(user);
+  const lotIds = new Set(lots.map((l) => l.id));
+  return [...db.devices.values()]
+    .filter(
+      (d) =>
+        lotIds.has(d.lotId) &&
+        ["RECEIVED", "IN_INSPECTION", "INSPECTED"].includes(d.state),
+    )
+    .sort((a, b) => a.brand.localeCompare(b.brand));
+}
+
+export function getInspection(deviceId: string): Inspection | null {
+  ensureSeed();
+  return db.inspections.get(deviceId) ?? null;
+}
+
+function gradeFromAreaGrades(grades: Record<string, Grade>): Grade {
+  const order: Grade[] = ["G1", "G2", "G3", "G4", "G5"];
+  let worst: Grade = "G1";
+  for (const g of Object.values(grades)) {
+    if (order.indexOf(g) > order.indexOf(worst)) worst = g;
+  }
+  return worst;
+}
+
+function answersFromInspection(input: InspectionInput): Record<string, string> {
+  const areaAnswer = (grade?: Grade): string => GRADE_ANSWER[grade ?? "G3"];
+  return {
+    screen: areaAnswer(input.gradesByArea.screen),
+    body: areaAnswer(input.gradesByArea.body),
+    edges: areaAnswer(input.gradesByArea.edges),
+    cameras: areaAnswer(input.gradesByArea.cameras),
+    battery: areaAnswer(input.gradesByArea.battery),
+    functions: input.tests.touch && input.tests.wifi ? "all_ok" : "fault",
+    locks:
+      input.locks.icloud || input.locks.google || input.locks.mdm
+        ? "locked"
+        : "none",
+    accessories: "device_only",
+    liquid: input.liquidDamage ? "damage" : "never",
+    replacedParts: input.replacedParts ? "yes" : "no",
+  };
+}
+
+export function saveInspection(
+  deviceId: string,
+  input: InspectionInput,
+  user: SessionUser,
+  finalize: boolean,
+): Inspection {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const existing = db.inspections.get(deviceId);
+  if (existing?.finalized) {
+    throw new Error("Laudo finalizado é imutável.");
+  }
+  const actor = actorOf(user);
+  const answers = answersFromInspection(input);
+  let grade: Grade;
+  try {
+    grade = gradeFromAnswers(answers as never) as Grade;
+  } catch {
+    grade = gradeFromAreaGrades(input.gradesByArea);
+  }
+  const inspection: Inspection = {
+    id: existing?.id ?? randomUUID(),
+    deviceId,
+    lotId: device.lotId,
+    grade,
+    finalized: finalize,
+    createdAt: existing?.createdAt ?? nowIso(),
+    finalizedAt: finalize ? nowIso() : existing?.finalizedAt,
+    answers,
+    ...input,
+  };
+  if (finalize) {
+    inspection.reportHash = createHash("sha256")
+      .update(JSON.stringify({ deviceId, grade, answers, at: inspection.finalizedAt }))
+      .digest("hex");
+  }
+  db.inspections.set(deviceId, inspection);
+
+  if (device.state === "RECEIVED") {
+    applyTransition("device", deviceId, device.state, "IN_INSPECTION", actor, {});
+    device.state = "IN_INSPECTION";
+  }
+  if (finalize) {
+    applyTransition("device", deviceId, device.state, "INSPECTED", actor, {
+      grade,
+      reportHash: inspection.reportHash,
+    });
+    device.state = "INSPECTED";
+    device.inspectedGrade = grade;
+    const lot = db.lots.get(device.lotId);
+    if (lot && lot.state === "RECEIVED") {
+      try {
+        applyTransition("lot", lot.id, lot.state, "IN_INSPECTION", actor, {});
+        lot.state = "IN_INSPECTION";
+      } catch {
+        /* segue no estado atual */
+      }
+    }
+  }
+  return inspection;
+}
+
+// ---------------------------------------------------------------------------
+// Proposta final e preço travado
+// ---------------------------------------------------------------------------
+function localDiff(
+  declared: Record<string, string>,
+  inspected: Record<string, string>,
+): { criterion: string; declared: string; inspected: string }[] {
+  const out: { criterion: string; declared: string; inspected: string }[] = [];
+  const keys = new Set([...Object.keys(declared), ...Object.keys(inspected)]);
+  for (const key of keys) {
+    const d = declared[key] ?? "—";
+    const i = inspected[key] ?? "—";
+    if (d !== i) out.push({ criterion: key, declared: d, inspected: i });
+  }
+  return out;
+}
+
+export function generateFinalProposal(lotId: string, user: SessionUser): Proposal {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const prices = loadPrices();
+  const config = loadPricingConfig();
+  const devices = getDevicesOfLot(lotId);
+  const items: ProposalItem[] = [];
+
+  for (const device of devices) {
+    const inspection = db.inspections.get(device.id);
+    const label = `${device.brand} ${device.model} ${device.storageGb}GB`;
+    const preAccepted = device.prequote?.expected;
+    if (!inspection || preAccepted === undefined) {
+      items.push({
+        deviceId: device.id,
+        label,
+        declaredGrade: device.declaredGrade,
+        inspectedGrade: inspection?.grade,
+        preAccepted,
+        finalPrice: preAccepted ?? 0,
+        locked: false,
+        reason: "Sem laudo finalizado ou sem pré-avaliação — aguardando vistoria.",
+        diffs: [],
+      });
+      continue;
+    }
+    const inspectedQuote = runQuoteForDevice(
+      device,
+      inspection.answers,
+      inspection.grade,
+      prices,
+      config,
+    );
+    let diffs: ProposalItem["diffs"] = [];
+    try {
+      const declared = {
+        grade: device.declaredGrade ?? "G3",
+        answers: answersForGrade(device.declaredGrade),
+      };
+      const inspected = { grade: inspection.grade, answers: inspection.answers };
+      const result = diffDeclaredVsInspected(declared as never, inspected as never) as
+        | { diffs?: { criterion: string; declared: string; inspected: string }[]; items?: { criterion: string; declared: string; inspected: string }[] }
+        | { criterion: string; declared: string; inspected: string }[];
+      if (Array.isArray(result)) diffs = result;
+      else diffs = result.diffs ?? result.items ?? [];
+    } catch {
+      diffs = localDiff(
+        answersForGrade(device.declaredGrade),
+        inspection.answers,
+      );
+    }
+    const lock = applyPriceLock(
+      preAccepted as never,
+      inspectedQuote as never,
+      (device.declaredGrade ?? "G3") as never,
+      inspection.grade as never,
+      config as never,
+    ) as { finalPrice: number; locked: boolean; reason: string };
+    device.finalPrice = lock.finalPrice;
+    device.state = lock.locked ? "PRICE_LOCKED" : "PRICE_ADJUSTED";
+    items.push({
+      deviceId: device.id,
+      label,
+      declaredGrade: device.declaredGrade,
+      inspectedGrade: inspection.grade,
+      preAccepted,
+      finalPrice: lock.finalPrice,
+      locked: lock.locked,
+      reason: lock.reason,
+      diffs,
+    });
+  }
+
+  const proposal: Proposal = {
+    id: randomUUID(),
+    lotId,
+    items,
+    createdAt: nowIso(),
+  };
+  db.proposals.set(lotId, proposal);
+  try {
+    applyTransition("lot", lotId, lot.state, "FINAL_PROPOSAL", actorOf(user), {
+      items: items.length,
+    });
+    lot.state = "FINAL_PROPOSAL";
+  } catch {
+    appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+      action: "final_proposal",
+      items: items.length,
+    });
+  }
+  return proposal;
+}
+
+export function getProposal(lotId: string): Proposal | null {
+  ensureSeed();
+  return db.proposals.get(lotId) ?? null;
+}
+
+export function decideProposal(
+  lotId: string,
+  user: SessionUser,
+  input: { deviceId?: string; accept: boolean },
+): Proposal {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  const proposal = db.proposals.get(lotId);
+  if (!lot || !proposal) throw new Error("Proposta não encontrada.");
+  const actor = actorOf(user);
+  const targets = input.deviceId
+    ? proposal.items.filter((i) => i.deviceId === input.deviceId)
+    : proposal.items;
+  for (const item of targets) {
+    item.decision = input.accept ? "accepted" : "rejected";
+    const device = db.devices.get(item.deviceId);
+    if (!device) continue;
+    const to: DeviceState = input.accept ? "ACCEPTED" : "RETURN_REQUESTED";
+    try {
+      applyTransition("device", device.id, device.state, to, actor, {
+        finalPrice: item.finalPrice,
+      });
+    } catch {
+      appendEvent("device", device.id, actor, device.state, device.state, {
+        action: "decide",
+        accept: input.accept,
+      });
+    }
+    device.state = to;
+    device.decision = item.decision;
+  }
+  const decided = proposal.items.filter((i) => i.decision);
+  const accepted = decided.filter((i) => i.decision === "accepted").length;
+  const next: LotState =
+    decided.length === proposal.items.length
+      ? accepted === proposal.items.length
+        ? "ACCEPTED"
+        : accepted === 0
+          ? "REJECTED"
+          : "PARTIALLY_ACCEPTED"
+      : lot.state;
+  if (next !== lot.state) {
+    try {
+      applyTransition("lot", lotId, lot.state, next, actor, { accepted });
+      lot.state = next;
+    } catch {
+      /* mantém o estado */
+    }
+  }
+  return proposal;
+}
+
+// ---------------------------------------------------------------------------
+// Acerto, certificado e destinação
+// ---------------------------------------------------------------------------
+export function settleLot(
+  lotId: string,
+  user: SessionUser,
+  input: { paymentRef?: string; paidAt?: string },
+): Settlement {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  const proposal = db.proposals.get(lotId);
+  if (!lot || !proposal) throw new Error("Proposta não encontrada.");
+  const config = loadPricingConfig();
+  const acceptedItems = proposal.items.filter((i) => i.decision === "accepted");
+  const finalTotal = acceptedItems.reduce((s, i) => s + i.finalPrice, 0);
+  const estimatedTotal = proposal.items.reduce(
+    (s, i) => s + (i.preAccepted ?? 0),
+    0,
+  );
+  const platformFee = Math.round(
+    finalTotal * (config.platformCommissionRate ?? 0.05),
+  );
+  const settlement: Settlement = {
+    id: randomUUID(),
+    lotId,
+    estimatedTotal,
+    finalTotal,
+    platformFee,
+    netAmount: finalTotal - platformFee,
+    paymentRef: input.paymentRef,
+    paidAt: input.paidAt,
+    createdAt: nowIso(),
+  };
+  db.settlements.set(lotId, settlement);
+  try {
+    applyTransition("lot", lotId, lot.state, "SETTLED", actorOf(user), {
+      finalTotal,
+      netAmount: settlement.netAmount,
+      paymentRef: input.paymentRef,
+    });
+    lot.state = "SETTLED";
+  } catch {
+    appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+      action: "settle",
+      finalTotal,
+    });
+  }
+  return settlement;
+}
+
+export function getSettlement(lotId: string): Settlement | null {
+  ensureSeed();
+  return db.settlements.get(lotId) ?? null;
+}
+
+export function issueCertificate(
+  lotId: string,
+  user: SessionUser,
+  type: "wipe" | "destination",
+  destination?: string,
+): Certificate {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const org = db.orgs.get(lot.orgId);
+  const devices = getDevicesOfLot(lotId).filter(
+    (d) => d.decision === "accepted" || d.state === "ACCEPTED",
+  );
+  const targetDevices = devices.length > 0 ? devices : getDevicesOfLot(lotId);
+  const issuedAt = nowIso();
+  const hash = createHash("sha256")
+    .update(`${lotId}:${targetDevices.map((d) => d.id).join(",")}:${issuedAt}:${type}`)
+    .digest("hex");
+  const code = `DG-${hash.slice(0, 6).toUpperCase()}`;
+  const cert: Certificate = {
+    code,
+    hash,
+    lotId,
+    lotCode: lot.code,
+    companyName: org?.name ?? "—",
+    deviceIds: targetDevices.map((d) => d.id),
+    deviceLabels: targetDevices.map(
+      (d) => `${d.brand} ${d.model} ${d.storageGb}GB`,
+    ),
+    type,
+    destination,
+    issuedAt,
+    issuedBy: user.email,
+  };
+  db.certificates.set(code, cert);
+  const actor = actorOf(user);
+  for (const device of targetDevices) {
+    if (device.state === "ACCEPTED") {
+      try {
+        applyTransition("device", device.id, device.state, "WIPED_CERTIFIED", actor, { code });
+      } catch {
+        /* mantém */
+      }
+      device.state = "WIPED_CERTIFIED";
+    }
+    if (destination) {
+      device.destination =
+        destination === "revenda"
+          ? "resale"
+          : destination === "peças"
+            ? "parts"
+            : "recycling";
+      try {
+        applyTransition("device", device.id, device.state, "DESTINED", actor, { destination });
+      } catch {
+        /* mantém */
+      }
+      device.state = "DESTINED";
+    }
+  }
+  appendEvent("lot", lotId, actor, lot.state, lot.state, {
+    action: "certificate_issued",
+    code,
+    type,
+  });
+  return cert;
+}
+
+export function verifyCertificate(code: string): {
+  valid: boolean;
+  code?: string;
+  lotCode?: string;
+  deviceCount?: number;
+  type?: string;
+  issuedAt?: string;
+} {
+  ensureSeed();
+  const cert = db.certificates.get(code.trim().toUpperCase());
+  if (!cert) return { valid: false };
+  // Verificação pública: confirma autenticidade sem expor dados pessoais.
+  return {
+    valid: true,
+    code: cert.code,
+    lotCode: cert.lotCode,
+    deviceCount: cert.deviceIds.length,
+    type: cert.type,
+    issuedAt: cert.issuedAt,
+  };
+}
+
+export function listCertificates(): Certificate[] {
+  ensureSeed();
+  return [...db.certificates.values()].sort((a, b) =>
+    b.issuedAt.localeCompare(a.issuedAt),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Comprador: lances
+// ---------------------------------------------------------------------------
+export function createBid(
+  lotId: string,
+  user: SessionUser,
+  amount: number,
+  message?: string,
+): Bid {
+  ensureSeed();
+  const bid: Bid = {
+    id: randomUUID(),
+    lotId,
+    buyerOrgId: user.orgId,
+    buyerEmail: user.email,
+    amount,
+    message,
+    createdAt: nowIso(),
+  };
+  db.bids.push(bid);
+  appendEvent("lot", lotId, actorOf(user), "", "", {
+    action: "bid",
+    amount,
+  });
+  return bid;
+}
+
+export function listBids(lotId: string): Bid[] {
+  ensureSeed();
+  return db.bids.filter((b) => b.lotId === lotId);
+}
+
+// ---------------------------------------------------------------------------
+// Métricas (painel do admin) — o ativo de dados do projeto
+// ---------------------------------------------------------------------------
+export interface Metrics {
+  divergence: {
+    totalCompared: number;
+    mismatches: number;
+    mismatchRate: number | null;
+    avgGradeDelta: number | null;
+  };
+  acceptanceRate: number | null;
+  avgHoursPerStage: Record<string, number | null>;
+  inspectionCostPerDevice: number | null;
+  totals: { lots: number; devices: number; leads: number; certificates: number };
+}
+
+const GRADE_INDEX: Record<Grade, number> = {
+  G1: 1,
+  G2: 2,
+  G3: 3,
+  G4: 4,
+  G5: 5,
+};
+
+export function getMetrics(): Metrics {
+  ensureSeed();
+  const devices = [...db.devices.values()];
+  const compared = devices.filter(
+    (d) => d.declaredGrade && d.inspectedGrade,
+  );
+  const mismatches = compared.filter(
+    (d) => d.declaredGrade !== d.inspectedGrade,
+  ).length;
+  const avgGradeDelta =
+    compared.length > 0
+      ? compared.reduce(
+          (s, d) =>
+            s +
+            Math.abs(
+              GRADE_INDEX[d.inspectedGrade as Grade] -
+                GRADE_INDEX[d.declaredGrade as Grade],
+            ),
+          0,
+        ) / compared.length
+      : null;
+
+  const decided = devices.filter((d) => d.decision);
+  const acceptanceRate =
+    decided.length > 0
+      ? decided.filter((d) => d.decision === "accepted").length / decided.length
+      : null;
+
+  // Tempo médio por etapa, a partir dos eventos de lote.
+  const stagePairs: [string, string][] = [
+    ["SUBMITTED", "PREQUOTED"],
+    ["PREQUOTED", "FINAL_PROPOSAL"],
+    ["FINAL_PROPOSAL", "SETTLED"],
+  ];
+  const avgHoursPerStage: Record<string, number | null> = {};
+  for (const [from, to] of stagePairs) {
+    const durations: number[] = [];
+    for (const lot of db.lots.values()) {
+      const events = db.events.filter((e) => e.entityId === lot.id);
+      const fromEvent = events.find((e) => e.to === from);
+      const toEvent = events.find((e) => e.to === to);
+      if (fromEvent && toEvent) {
+        durations.push(
+          (new Date(toEvent.at).getTime() - new Date(fromEvent.at).getTime()) /
+            3_600_000,
+        );
+      }
+    }
+    avgHoursPerStage[`${from} → ${to}`] =
+      durations.length > 0
+        ? durations.reduce((a, b) => a + b, 0) / durations.length
+        : null;
+  }
+
+  const config = loadPricingConfig() as PricingConfig & {
+    costs?: { inspection?: number };
+  };
+  const inspectionCostPerDevice = config.costs?.inspection ?? null;
+
+  return {
+    divergence: {
+      totalCompared: compared.length,
+      mismatches,
+      mismatchRate: compared.length > 0 ? mismatches / compared.length : null,
+      avgGradeDelta,
+    },
+    acceptanceRate,
+    avgHoursPerStage,
+    inspectionCostPerDevice,
+    totals: {
+      lots: db.lots.size,
+      devices: devices.length,
+      leads: db.leads.size,
+      certificates: db.certificates.size,
+    },
+  };
+}

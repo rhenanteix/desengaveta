@@ -1,0 +1,28 @@
+name: Contribuição de dados de preço
+description: Contribuir com dados de preço de mercado (referência de revenda)
+title: "[dados] "
+labels: [dados]
+body:
+  - type: textarea
+    id: source
+    attributes:
+      label: Fonte dos dados
+      description: "De onde vieram os valores? (ex.: levantamento próprio, anúncio público, base parceira). Não envie dados obtidos de forma ilícita nem dados pessoais."
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Dados
+      description: "Modelo, capacidade, grade, faixa de preço observada, data da observação. Prefira anexar um CSV no formato de data/prices.sample.json."
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmações
+      options:
+        - label: Os valores são de exemplo/observação e não uma promessa de preço de compra.
+          required: true
+        - label: Não incluí dados pessoais (IMEI, e-mails, nomes) nesta contribuição.
+          required: true

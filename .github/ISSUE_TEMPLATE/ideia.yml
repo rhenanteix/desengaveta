@@ -1,0 +1,28 @@
+name: Ideia
+description: Propor uma ideia ou melhoria para o Desengaveta / Aferi
+title: "[ideia] "
+labels: [ideia]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Qual problema isso resolve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposta
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área
+      options:
+        - Vitrine / simulador
+        - Aferi Spec (grading / laudo)
+        - Motor de cotação
+        - Fluxo B2B (lotes)
+        - Documentação
+        - Outra
