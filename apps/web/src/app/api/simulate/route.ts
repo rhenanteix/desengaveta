@@ -1,11 +1,13 @@
 // GET /api/simulate — catálogo (marcas/modelos) da tabela de preços.
 // POST /api/simulate — cotação via @desengaveta/engine.
 import { z } from "zod";
-import { runQuoteForDevice } from "@/lib/store";
+import { getDesengavetaIndex, modelKeyOf, runQuoteForDevice } from "@/lib/store";
 import {
+  findModel,
   isPricesVerified,
   listBrands,
   loadPrices,
+  type Grade,
 } from "@/lib/prices";
 import { err, ok, rateLimitGuard, readJsonBody } from "@/lib/api-utils";
 
@@ -56,7 +58,35 @@ export async function POST(req: Request) {
       answers,
       declaredGrade,
     );
-    return ok({ quote });
+    // Comparativo transparente (M1): referência de mercado (classificados),
+    // Índice Desengaveta (ledger de preços realmente pagos; null = em
+    // formação) e oferta imediata B2B, com a fórmula aberta explicitada.
+    const entry = findModel(loadPrices(), brand, model, storageGb);
+    const grade = quote.grade as Grade;
+    const resale = entry?.resale_expected_brl;
+    const index = getDesengavetaIndex(
+      modelKeyOf({ brand, model, storageGb }),
+      grade,
+    );
+    const deductions =
+      quote.breakdown.logistics +
+      quote.breakdown.expectedRepair +
+      quote.breakdown.warranty +
+      quote.breakdown.taxes +
+      quote.breakdown.margin;
+    return ok({
+      quote,
+      comparison: {
+        marketAvgCents: resale ? Math.round(resale[grade] * 100) : null,
+        indexMedianCents: index?.medianCents ?? null,
+        indexCount: index?.count ?? 0,
+        immediateOfferCents: Math.round(quote.breakdown.offered * 100),
+        baseG1Cents: resale ? Math.round(resale.G1 * 100) : null,
+        gradeFactor:
+          resale && resale.G1 > 0 ? Math.round((resale[grade] / resale.G1) * 10000) / 10000 : null,
+        deductionsCents: Math.round(deductions * 100),
+      },
+    });
   } catch (e) {
     return err(
       e instanceof Error ? e.message : "Não foi possível cotar este aparelho.",

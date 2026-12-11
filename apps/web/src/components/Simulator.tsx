@@ -46,6 +46,16 @@ interface QuoteResult {
   verified: boolean;
 }
 
+interface Comparison {
+  marketAvgCents: number | null;
+  indexMedianCents: number | null;
+  indexCount: number;
+  immediateOfferCents: number;
+  baseG1Cents: number | null;
+  gradeFactor: number | null;
+  deductionsCents: number;
+}
+
 export default function Simulator() {
   const [brands, setBrands] = useState<string[]>([]);
   const [models, setModels] = useState<CatalogModel[]>([]);
@@ -56,6 +66,7 @@ export default function Simulator() {
   const [step, setStep] = useState<"device" | "questions" | "result">("device");
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<QuoteResult | null>(null);
+  const [comparison, setComparison] = useState<Comparison | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -97,6 +108,7 @@ export default function Simulator() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error?.message ?? "erro");
       setResult(data.quote);
+      setComparison(data.comparison ?? null);
       setStep("result");
     } catch (e) {
       setError(e instanceof Error ? e.message : t.forms.error);
@@ -109,6 +121,7 @@ export default function Simulator() {
     setStep("device");
     setAnswers({});
     setResult(null);
+    setComparison(null);
     setBrand("");
     setModel("");
     setStorageGb("");
@@ -150,6 +163,56 @@ export default function Simulator() {
           </p>
         </div>
         <CostBreakdown breakdown={result.breakdown} verified={result.verified} />
+        {comparison && (
+          <div className="card">
+            <h3 className="font-bold">Comparativo transparente</h3>
+            <div className="mt-3 grid gap-3 text-center sm:grid-cols-3">
+              <div className="rounded-2xl bg-stone-100 p-3 dark:bg-stone-800">
+                <p className="text-xs font-semibold uppercase">Preço médio classificados</p>
+                <p className="mt-1 font-mono text-lg font-bold">
+                  {comparison.marketAvgCents !== null ? brl(comparison.marketAvgCents / 100) : "—"}
+                </p>
+                <p className="text-xs text-stone-500">Referência de mercado da tabela do grade</p>
+              </div>
+              <div className="rounded-2xl bg-mint-soft p-3 dark:bg-mint-dark/20">
+                <p className="text-xs font-semibold uppercase">Índice Desengaveta</p>
+                <p className="mt-1 font-mono text-lg font-bold">
+                  {comparison.indexMedianCents !== null
+                    ? brl(comparison.indexMedianCents / 100)
+                    : "em formação"}
+                </p>
+                <p className="text-xs text-stone-500">
+                  {comparison.indexCount > 0
+                    ? `Mediana de ${comparison.indexCount} venda(s) concluída(s) deste modelo/grade`
+                    : "Mediana dos preços realmente pagos — aparece após as primeiras vendas"}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-honey-soft p-3 dark:bg-honey-dark/20">
+                <p className="text-xs font-semibold uppercase">Oferta imediata B2B</p>
+                <p className="mt-1 font-mono text-lg font-bold">
+                  {brl(comparison.immediateOfferCents / 100)}
+                </p>
+                <p className="text-xs text-stone-500">O que as empresas parceiras pagam hoje no lote</p>
+              </div>
+            </div>
+            {comparison.baseG1Cents !== null && comparison.gradeFactor !== null && (
+              <p className="mt-3 font-mono text-sm">
+                Base G1 {brl(comparison.baseG1Cents / 100)} × fator{" "}
+                {comparison.gradeFactor.toLocaleString("pt-BR")} (grade {result.grade}) − deduções{" "}
+                {brl(comparison.deductionsCents / 100)} = oferta acima.
+              </p>
+            )}
+            <p className="mt-2 text-sm">
+              <a className="font-semibold text-mint-dark underline" href="/spec">
+                Como funciona o padrão G1–G5
+              </a>{" "}
+              ·{" "}
+              <a className="font-semibold text-mint-dark underline" href="/empresa">
+                Tenho um lote desses aparelhos
+              </a>
+            </p>
+          </div>
+        )}
         <button type="button" onClick={restart} className="btn-outline self-start">
           {t.simulator.restart}
         </button>
