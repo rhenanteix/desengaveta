@@ -601,3 +601,49 @@ export const transactionHistory = pgTable(
     index("transaction_history_lot_idx").on(t.lotId),
   ],
 );
+
+/**
+ * Market intelligence (migration 0006) — cache persistente do indexador.
+ * O runtime do piloto lê/escreve via snapshot app_state; estas tabelas são
+ * o destino relacional (TTL de 12h na camada de serviço).
+ */
+export const marketPriceSnapshots = pgTable(
+  "market_price_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    modelKey: text("model_key").notNull(),
+    capacityGb: integer("capacity_gb").notNull(),
+    query: text("query").notNull(),
+    minPriceCents: integer("min_price_cents").notNull(),
+    medianPriceCents: integer("median_price_cents").notNull(),
+    averagePriceCents: integer("average_price_cents").notNull(),
+    maxPriceCents: integer("max_price_cents").notNull(),
+    sampleSize: integer("sample_size").notNull().default(0),
+    sources: jsonb("sources").$type<Record<string, boolean>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("market_price_snapshots_model_capacity_unique").on(t.modelKey, t.capacityGb),
+    index("market_price_snapshots_created_idx").on(t.createdAt),
+  ],
+);
+
+export const merchantListingCache = pgTable(
+  "merchant_listing_cache",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    snapshotId: uuid("snapshot_id").references(() => marketPriceSnapshots.id, {
+      onDelete: "cascade",
+    }),
+    modelKey: text("model_key").notNull(),
+    companyName: text("company_name").notNull(),
+    listingTitle: text("listing_title").notNull(),
+    priceCents: integer("price_cents"),
+    condition: varchar("condition", { length: 32 }).notNull(),
+    url: text("url").notNull(),
+    logoDomain: varchar("logo_domain", { length: 255 }).notNull(),
+    source: varchar("source", { length: 32 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("merchant_listing_cache_model_idx").on(t.modelKey)],
+);
