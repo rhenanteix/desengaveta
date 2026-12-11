@@ -167,14 +167,18 @@ export default function CompanyPage() {
               </a>
               <input
                 type="file"
-                accept=".csv,text/csv"
-                aria-label="Arquivo CSV do lote"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                aria-label="Planilha (CSV ou XLSX) do lote"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) void uploadCsv(selected.id, f);
                   e.target.value = "";
                 }}
               />
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                CSV ou XLSX com colunas modelo, capacidade, imei e observacao (marca e demais
+                colunas do modelo são aceitas; IMEI validado por Luhn).
+              </p>
               <button type="button" className="btn-primary self-start" onClick={() => act(`/api/lots/${selected.id}/submit`)}>
                 Enviar lote para pré-avaliação
               </button>
