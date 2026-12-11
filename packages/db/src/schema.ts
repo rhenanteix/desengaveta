@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   index,
@@ -115,6 +116,9 @@ export const lots = pgTable(
     buyerOrgId: uuid("buyer_org_id").references(() => organizations.id),
     status: lotStatusEnum("status").notNull().default("DRAFT"),
     title: text("title").notNull(),
+    /** Operação B2B (0005): slug público do book e hash do lote. */
+    slug: text("slug"),
+    batchHash: varchar("batch_hash", { length: 128 }),
     /** Fase 3.3: rodada do piloto e versões congeladas no envio. */
     pilotRoundId: uuid("pilot_round_id").references(() => pilotRounds.id),
     specVersion: varchar("spec_version", { length: 32 }),
@@ -126,7 +130,12 @@ export const lots = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("lots_org_idx").on(t.orgId), index("lots_status_idx").on(t.status)],
+  (t) => [
+    index("lots_org_idx").on(t.orgId),
+    index("lots_status_idx").on(t.status),
+    uniqueIndex("lots_slug_unique").on(t.slug).where(sql`slug is not null`),
+    uniqueIndex("lots_batch_hash_unique").on(t.batchHash).where(sql`batch_hash is not null`),
+  ],
 );
 
 export const devices = pgTable(
@@ -146,6 +155,9 @@ export const devices = pgTable(
     acquiredYear: integer("acquired_year"),
     assetTag: varchar("asset_tag", { length: 64 }),
     costCenter: varchar("cost_center", { length: 64 }),
+    /** Operação B2B (0005): validação Luhn na ingestão e observação da planilha. */
+    imeiValid: boolean("imei_valid"),
+    observation: text("observation"),
     status: deviceStatusEnum("status").notNull().default("PENDING"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -196,6 +208,11 @@ export const inspections = pgTable(
     report: jsonb("report").$type<Record<string, unknown>>().notNull().default({}),
     inspectedGrade: varchar("inspected_grade", { length: 2 }),
     dataWiped: boolean("data_wiped").notNull().default(false),
+    /** Operação B2B (0005): bancada detalhada — bateria %, peças originais, método NIST. */
+    batteryHealthPct: integer("battery_health_pct"),
+    originalParts: boolean("original_parts"),
+    wipeMethod: varchar("wipe_method", { length: 32 }),
+    wipedAt: timestamp("wiped_at", { withTimezone: true }),
     isFinal: boolean("is_final").notNull().default(false),
     contentHash: varchar("content_hash", { length: 128 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -514,3 +531,73 @@ export const appState = pgTable("app_state", {
   payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/**
+ * Operação B2B (migration 0005_batch_operations) — espelho Drizzle das
+ * tabelas da operação de 30 dias. O runtime do piloto segue na store +
+ * snapshot app_state (ADR 0012); estas tabelas são o destino relacional.
+ */
+export const batchCertificates = pgTable(
+  "batch_certificates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => lots.id, { onDelete: "cascade" }),
+    responsibleOrgId: uuid("responsible_org_id").references(() => organizations.id),
+    code: varchar("code", { length: 64 }).notNull(),
+    hash: varchar("hash", { length: 128 }).notNull(),
+    batchHash: varchar("batch_hash", { length: 128 }).notNull(),
+    standard: varchar("standard", { length: 32 }).notNull().default("NIST 800-88"),
+    imeisSnapshot: jsonb("imeis_snapshot").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("batch_certificates_code_unique").on(t.code),
+    uniqueIndex("batch_certificates_batch_hash_unique").on(t.batchHash),
+    index("batch_certificates_lot_idx").on(t.lotId),
+  ],
+);
+
+export const batchImports = pgTable(
+  "batch_imports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => lots.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    format: varchar("format", { length: 8 }).notNull(),
+    rowsTotal: integer("rows_total").notNull().default(0),
+    rowsValid: integer("rows_valid").notNull().default(0),
+    rowsInvalid: integer("rows_invalid").notNull().default(0),
+    errors: jsonb("errors").$type<Record<string, unknown>[]>().notNull().default([]),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("batch_imports_lot_idx").on(t.lotId)],
+);
+
+export const transactionHistory = pgTable(
+  "transaction_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    settlementId: uuid("settlement_id"),
+    lotId: uuid("lot_id")
+      .notNull()
+      .references(() => lots.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id").references(() => devices.id, { onDelete: "set null" }),
+    modelKey: text("model_key").notNull(),
+    grade: varchar("grade", { length: 2 }).notNull(),
+    unitPriceCents: integer("unit_price_cents").notNull(),
+    soldAt: timestamp("sold_at", { withTimezone: true }).notNull().defaultNow(),
+    source: varchar("source", { length: 32 }).notNull().default("settlement"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("transaction_history_model_grade_idx").on(t.modelKey, t.grade),
+    index("transaction_history_lot_idx").on(t.lotId),
+  ],
+);

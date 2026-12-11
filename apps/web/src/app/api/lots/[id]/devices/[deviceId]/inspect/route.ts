@@ -36,6 +36,11 @@ const inspectSchema = z.object({
   replacedPartsDetail: z.string().max(500).optional(),
   liquidDamage: z.boolean(),
   wiped: z.boolean(),
+  batteryHealthPct: z.number().int().min(0).max(100).optional(),
+  originalParts: z.boolean().optional(),
+  wipeMethod: z
+    .enum(["nist-800-88-purge", "nist-800-88-clear", "factory-reset", "other"])
+    .optional(),
   notes: z.string().max(2000).optional(),
   inspectorName: z.string().min(2).max(120),
   finalize: z.boolean(),

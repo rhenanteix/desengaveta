@@ -156,6 +156,9 @@ export interface LotDevice {
   mdmStatus: MdmStatus;
   assetTag?: string;
   costCenter?: string;
+  /** Operação B2B (M2): IMEI validado por Luhn na ingestão; observação livre da planilha. */
+  imeiValid?: boolean;
+  observation?: string;
   state: DeviceState;
   imeiMismatch?: boolean;
   imeiRead?: string;
@@ -172,6 +175,9 @@ export interface Lot {
   name: string;
   orgId: string;
   state: LotState;
+  /** Operação B2B (M4): URL pública compartilhável /b2b/lotes/[slug] e hash do lote. */
+  slug?: string;
+  batchHash?: string;
   partnerOrgId?: string;
   collection?: { scheduledAt?: string; seal?: string; volume?: string };
   pilotRoundId?: string;
@@ -202,6 +208,8 @@ export interface EngineQuote {
   verified: boolean;
 }
 
+export type WipeMethod = "nist-800-88-purge" | "nist-800-88-clear" | "factory-reset" | "other";
+
 export interface InspectionInput {
   gradesByArea: Record<string, Grade>;
   tests: Record<string, boolean>;
@@ -212,6 +220,10 @@ export interface InspectionInput {
   replacedPartsDetail?: string;
   liquidDamage: boolean;
   wiped: boolean;
+  /** Operação B2B (M3): saúde da bateria medida (%), peças originais e método de sanitização. */
+  batteryHealthPct?: number;
+  originalParts?: boolean;
+  wipeMethod?: WipeMethod;
   notes?: string;
   inspectorName: string;
 }
@@ -284,6 +296,74 @@ export interface Bid {
   createdAt: string;
 }
 
+// ---------------------------------------------------------------------------
+// Operação B2B (30 dias): certificado de lote, auditoria de importação e
+// ledger de transações que alimenta o Índice Desengaveta (M1/M4).
+// ---------------------------------------------------------------------------
+
+/** Mapeamento — sem renomear enums — dos estados internos para a
+ *  nomenclatura operacional pedida no piloto B2B. */
+export const LOT_OPS_STATUS: Record<LotState, "PENDING_INSPECTION" | "IN_INSPECTION" | "INSPECTED" | "SOLD"> = {
+  DRAFT: "PENDING_INSPECTION",
+  SUBMITTED: "PENDING_INSPECTION",
+  PREQUOTED: "PENDING_INSPECTION",
+  PREQUOTE_ACCEPTED: "PENDING_INSPECTION",
+  COLLECTION_SCHEDULED: "PENDING_INSPECTION",
+  RECEIVED: "IN_INSPECTION",
+  IN_INSPECTION: "IN_INSPECTION",
+  FINAL_PROPOSAL: "INSPECTED",
+  ACCEPTED: "INSPECTED",
+  PARTIALLY_ACCEPTED: "INSPECTED",
+  REJECTED: "INSPECTED",
+  SETTLED: "SOLD",
+  CLOSED: "SOLD",
+};
+
+export function opsStatusOfLot(lot: Lot): string {
+  return LOT_OPS_STATUS[lot.state];
+}
+
+export interface BatchCertificate {
+  id: string;
+  lotId: string;
+  code: string;
+  /** Hash público do lote — chave da rota /certificado/[batchHash]. */
+  batchHash: string;
+  hash: string;
+  standard: "NIST 800-88";
+  responsibleOrgId: string;
+  responsibleName: string;
+  imeis: string[];
+  deviceCount: number;
+  issuedAt: string;
+  issuedBy: string;
+}
+
+export interface ImportBatchRecord {
+  id: string;
+  lotId: string;
+  fileName: string;
+  format: "csv" | "xlsx";
+  totalRows: number;
+  validRows: number;
+  invalidRows: number;
+  errors: { row: number; field: string; message: string }[];
+  importedAt: string;
+  importedBy: string;
+}
+
+export interface TransactionRecord {
+  id: string;
+  settlementId: string;
+  lotId: string;
+  deviceId: string;
+  modelKey: string;
+  grade: Grade;
+  unitPriceCents: number;
+  soldAt: string;
+  source: "settlement";
+}
+
 export interface StoreEvent {
   id: string;
   entityType: string;
@@ -325,6 +405,10 @@ type DbState = {
   rounds: Map<string, PilotRound>;
   bids: Bid[];
   events: StoreEvent[];
+  /** Operação B2B: certificados de lote (por hash), ledger e auditoria de importação. */
+  batchCertificates: Map<string, BatchCertificate>;
+  transactions: TransactionRecord[];
+  importBatches: ImportBatchRecord[];
   seeded: boolean;
   lotCounter: number;
 };
@@ -347,6 +431,9 @@ const db: DbState =
     rounds: new Map<string, PilotRound>(),
     bids: [] as Bid[],
     events: [] as StoreEvent[],
+    batchCertificates: new Map<string, BatchCertificate>(),
+    transactions: [] as TransactionRecord[],
+    importBatches: [] as ImportBatchRecord[],
     seeded: false,
     lotCounter: 0,
   });
@@ -420,6 +507,57 @@ function applyTransition(
   };
   db.events.push(event);
   return event;
+}
+
+// ---------------------------------------------------------------------------
+// Operação B2B: slug/hash do lote, máscara de IMEI e estado preguiçoso
+// (singletons antigos de dev podem não ter as novas coleções).
+// ---------------------------------------------------------------------------
+function ensureBatchOpsState(): void {
+  db.batchCertificates ??= new Map<string, BatchCertificate>();
+  db.transactions ??= [];
+  db.importBatches ??= [];
+}
+
+function slugify(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}
+
+/** Slug público do lote (backfill preguiçoso para lotes do seed/antigos). */
+export function ensureLotSlug(lot: Lot): string {
+  if (!lot.slug) {
+    lot.slug = `${slugify(lot.name) || "lote"}-${lot.id.slice(0, 8)}`;
+  }
+  if (!lot.batchHash) {
+    lot.batchHash = createHash("sha256").update(`${lot.id}:${lot.code}`).digest("hex");
+  }
+  return lot.slug;
+}
+
+export function getLotBySlug(slug: string): Lot | null {
+  ensureSeed();
+  for (const lot of db.lots.values()) {
+    if (ensureLotSlug(lot) === slug) return lot;
+  }
+  return null;
+}
+
+/** Chave canônica do modelo para o ledger/índice: marca|modelo|gb. */
+export function modelKeyOf(device: Pick<LotDevice, "brand" | "model" | "storageGb">): string {
+  return `${device.brand}|${device.model}|${device.storageGb}`.toLowerCase();
+}
+
+/** IMEI mascarado para exibição pública (laudo): primeiros 6 e últimos 2. */
+export function maskImei(imei: string): string {
+  const digits = imei.replace(/\D/g, "");
+  if (digits.length < 8) return "••••";
+  return `${digits.slice(0, 6)}••••••${digits.slice(-2)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -612,6 +750,9 @@ export function resetStore(): void {
   db.rounds.clear();
   db.bids = [];
   db.events = [];
+  db.batchCertificates = new Map();
+  db.transactions = [];
+  db.importBatches = [];
   db.lotCounter = 0;
   db.seeded = false;
   ensureSeed();
@@ -846,6 +987,7 @@ function createLotInternal(
     snapshot: { ...snapshot },
     createdAt: nowIso(),
   };
+  ensureLotSlug(lot);
   db.lots.set(lot.id, lot);
   appendEvent("lot", lot.id, actor, null, "DRAFT", {
     name,
@@ -924,6 +1066,8 @@ export interface ImportRow {
   mdmStatus: MdmStatus;
   assetTag?: string;
   costCenter?: string;
+  imeiValid?: boolean;
+  observation?: string;
 }
 
 export function importDevices(
@@ -1070,13 +1214,32 @@ export function computePrequote(lotId: string, user: SessionUser): PrequoteResul
       continue;
     }
     try {
-      const q = runQuoteForDevice(
-        device,
-        answersForGrade(device.declaredGrade),
-        device.declaredGrade,
-        prices,
-        config,
-      );
+      // Operação B2B (M2): sem grade declarada, a pré-cotação é a faixa
+      // [piso G3, teto G1] — mínimo prudente mapeando tudo como G3 e
+      // máximo como G1 (grade derivada das respostas, nunca presumida).
+      let q: EngineQuote;
+      if (device.declaredGrade) {
+        q = runQuoteForDevice(
+          device,
+          answersForGrade(device.declaredGrade),
+          device.declaredGrade,
+          prices,
+          config,
+        );
+      } else {
+        const q3 = runQuoteForDevice(device, answersForGrade("G3"), "G3", prices, config);
+        const q1 = runQuoteForDevice(device, answersForGrade("G1"), "G1", prices, config);
+        q = {
+          ...q3,
+          min: Math.min(q3.expected, q1.expected),
+          expected: q3.expected,
+          max: Math.max(q3.expected, q1.expected),
+          assumptions: [
+            ...q3.assumptions,
+            "Sem grade declarada: faixa entre o piso G3 e o teto G1 até a vistoria.",
+          ],
+        };
+      }
       device.prequote = q;
       totalMin += q.min;
       totalExpected += q.expected;
@@ -1260,6 +1423,15 @@ function gradeFromAreaGrades(grades: Record<string, Grade>): Grade {
   return worst;
 }
 
+function batteryAnswerFromPct(pct: number): string {
+  // Limiares da Spec (@desengaveta/spec, área battery).
+  if (pct >= 90) return "excellent";
+  if (pct >= 80) return "good";
+  if (pct >= 70) return "fair";
+  if (pct >= 50) return "poor";
+  return "broken";
+}
+
 function answersFromInspection(input: InspectionInput): Record<string, string> {
   const areaAnswer = (grade?: Grade): string => GRADE_ANSWER[grade ?? "G3"];
   return {
@@ -1267,7 +1439,10 @@ function answersFromInspection(input: InspectionInput): Record<string, string> {
     body: areaAnswer(input.gradesByArea.body),
     edges: areaAnswer(input.gradesByArea.edges),
     cameras: areaAnswer(input.gradesByArea.cameras),
-    battery: areaAnswer(input.gradesByArea.battery),
+    battery:
+      input.batteryHealthPct !== undefined
+        ? batteryAnswerFromPct(input.batteryHealthPct)
+        : areaAnswer(input.gradesByArea.battery),
     functions: input.tests.touch && input.tests.wifi ? "all_ok" : "fault",
     locks: input.locks.icloud || input.locks.google || input.locks.mdm ? "locked" : "none",
     accessories: "device_only",
@@ -1310,7 +1485,17 @@ export function saveInspection(
   };
   if (finalize) {
     inspection.reportHash = createHash("sha256")
-      .update(JSON.stringify({ deviceId, grade, answers, at: inspection.finalizedAt }))
+      .update(
+        JSON.stringify({
+          deviceId,
+          grade,
+          answers,
+          batteryHealthPct: input.batteryHealthPct ?? null,
+          originalParts: input.originalParts ?? !input.replacedParts,
+          wipeMethod: input.wipeMethod ?? null,
+          at: inspection.finalizedAt,
+        }),
+      )
       .digest("hex");
   }
   db.inspections.set(deviceId, inspection);
@@ -1537,6 +1722,26 @@ export function settleLot(
     createdAt: nowIso(),
   };
   db.settlements.set(lotId, settlement);
+  // Operação B2B (M4): ledger de transações por aparelho/grade — é a matéria-prima
+  // do Índice Desengaveta (M1). Idempotente por settlement.
+  ensureBatchOpsState();
+  if (!db.transactions.some((t) => t.settlementId === settlement.id)) {
+    for (const item of acceptedItems) {
+      const device = db.devices.get(item.deviceId);
+      if (!device) continue;
+      db.transactions.push({
+        id: randomUUID(),
+        settlementId: settlement.id,
+        lotId,
+        deviceId: device.id,
+        modelKey: modelKeyOf(device),
+        grade: item.inspectedGrade ?? device.inspectedGrade ?? device.declaredGrade ?? "G3",
+        unitPriceCents: Math.round(item.finalPrice * 100),
+        soldAt: settlement.paidAt ?? settlement.createdAt,
+        source: "settlement",
+      });
+    }
+  }
   try {
     applyTransition("lot", lotId, lot.state, "SETTLED", actorOf(user), {
       finalTotal,
@@ -1675,6 +1880,133 @@ export function listBids(lotId: string): Bid[] {
 }
 
 // ---------------------------------------------------------------------------
+// Operação B2B: laudo público, certificado NIST do lote, índice e auditoria
+// ---------------------------------------------------------------------------
+
+/** Laudo público por hash do relatório (M3): busca em todas as inspeções. */
+export function findInspectionByReportHash(hash: string): Inspection | null {
+  ensureSeed();
+  const target = hash.trim().toLowerCase();
+  if (!target) return null;
+  for (const inspection of db.inspections.values()) {
+    if (inspection.reportHash?.toLowerCase() === target) return inspection;
+  }
+  return null;
+}
+
+/**
+ * Certificado de Sanitização de Dados do lote (M3, NIST 800-88).
+ * Regra: só emite quando TODOS os aparelhos do lote têm laudo finalizado
+ * com data wipe confirmado. O hash público é o batchHash do lote.
+ */
+export function issueBatchCertificate(lotId: string, user: SessionUser): BatchCertificate {
+  ensureSeed();
+  ensureBatchOpsState();
+  const lot = db.lots.get(lotId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  const devices = getDevicesOfLot(lotId);
+  if (devices.length === 0) throw new Error("O lote não tem aparelhos.");
+  const pending = devices.filter((d) => {
+    const insp = db.inspections.get(d.id);
+    return !insp?.finalized || !insp.wiped;
+  });
+  if (pending.length > 0) {
+    throw new Error(
+      `Certificado NIST exige todos os aparelhos vistoriados e sanitizados: faltam ${pending.length} de ${devices.length}.`,
+    );
+  }
+  const existing = [...db.batchCertificates.values()].find((c) => c.lotId === lotId);
+  if (existing) return existing;
+  const responsible = db.orgs.get(lot.partnerOrgId ?? "");
+  const issuedAt = nowIso();
+  const imeis = devices.map((d) => d.imei);
+  const hash = createHash("sha256")
+    .update(`${lotId}:${imeis.join(",")}:${issuedAt}:nist-800-88`)
+    .digest("hex");
+  ensureLotSlug(lot);
+  const cert: BatchCertificate = {
+    id: randomUUID(),
+    lotId,
+    code: `DG-NIST-${hash.slice(0, 6).toUpperCase()}`,
+    batchHash: lot.batchHash!,
+    hash,
+    standard: "NIST 800-88",
+    responsibleOrgId: lot.partnerOrgId ?? user.orgId,
+    responsibleName: responsible?.name ?? user.email,
+    imeis,
+    deviceCount: imeis.length,
+    issuedAt,
+    issuedBy: user.email,
+  };
+  db.batchCertificates.set(cert.batchHash, cert);
+  appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+    action: "batch_certificate_issued",
+    code: cert.code,
+    standard: cert.standard,
+    deviceCount: cert.deviceCount,
+  });
+  return cert;
+}
+
+export function getBatchCertificateByHash(batchHash: string): BatchCertificate | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  return db.batchCertificates.get(batchHash.trim()) ?? null;
+}
+
+export function getBatchCertificateByLot(lotId: string): BatchCertificate | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  return [...db.batchCertificates.values()].find((c) => c.lotId === lotId) ?? null;
+}
+
+/** Auditoria de ingestão (M2): uma linha por upload processado. */
+export function recordImportBatch(
+  record: Omit<ImportBatchRecord, "id" | "importedAt">,
+): ImportBatchRecord {
+  ensureSeed();
+  ensureBatchOpsState();
+  const full: ImportBatchRecord = { ...record, id: randomUUID(), importedAt: nowIso() };
+  db.importBatches.push(full);
+  return full;
+}
+
+export function listImportBatches(lotId: string): ImportBatchRecord[] {
+  ensureSeed();
+  ensureBatchOpsState();
+  return db.importBatches.filter((b) => b.lotId === lotId);
+}
+
+export function listTransactions(): TransactionRecord[] {
+  ensureSeed();
+  ensureBatchOpsState();
+  return [...db.transactions];
+}
+
+/**
+ * Índice Desengaveta (M1/M4): mediana do preço unitário realmente pago
+ * (ledger de settlements) para modelo+grade. `null` enquanto não há
+ * transações — a UI mostra a referência da tabela rotulada como tal.
+ */
+export function getDesengavetaIndex(
+  modelKey: string,
+  grade: Grade,
+): { medianCents: number; avgCents: number; count: number } | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  const prices = db.transactions
+    .filter((t) => t.modelKey === modelKey.toLowerCase() && t.grade === grade)
+    .map((t) => t.unitPriceCents)
+    .sort((a, b) => a - b);
+  if (prices.length === 0) return null;
+  const mid = Math.floor(prices.length / 2);
+  const median =
+    prices.length % 2 === 1 ? prices[mid] : Math.round((prices[mid - 1] + prices[mid]) / 2);
+  const avg = Math.round(prices.reduce((s, p) => s + p, 0) / prices.length);
+  return { medianCents: median, avgCents: avg, count: prices.length };
+}
+
+// ---------------------------------------------------------------------------
 // Métricas (painel do admin) — o ativo de dados do projeto
 // ---------------------------------------------------------------------------
 export interface Metrics {
@@ -1788,12 +2120,17 @@ export interface StoreSnapshot {
   /** Fase 3 (reconciliação): rodadas do piloto. Opcional por compat.:
    *  snapshots v1 gravados antes desta união não têm o campo. */
   rounds?: PilotRound[];
+  /** Operação B2B: opcionais por compatibilidade com snapshots v1 antigos. */
+  batchCertificates?: [string, BatchCertificate][];
+  transactions?: TransactionRecord[];
+  importBatches?: ImportBatchRecord[];
   seeded: boolean;
   lotCounter: number;
 }
 
 export function serializeStore(): StoreSnapshot {
   ensureSeed();
+  ensureBatchOpsState();
   return {
     version: 1,
     orgs: [...db.orgs.values()],
@@ -1809,6 +2146,9 @@ export function serializeStore(): StoreSnapshot {
     bids: db.bids,
     events: db.events,
     rounds: [...db.rounds.values()],
+    batchCertificates: [...db.batchCertificates.entries()],
+    transactions: db.transactions,
+    importBatches: db.importBatches,
     seeded: db.seeded,
     lotCounter: db.lotCounter,
   };
@@ -1829,6 +2169,9 @@ export function restoreStore(snapshot: StoreSnapshot): void {
   db.bids = snapshot.bids;
   db.events = snapshot.events;
   db.rounds = new Map((snapshot.rounds ?? []).map((r) => [r.id, r]));
+  db.batchCertificates = new Map(snapshot.batchCertificates ?? []);
+  db.transactions = snapshot.transactions ?? [];
+  db.importBatches = snapshot.importBatches ?? [];
   db.seeded = snapshot.seeded;
   db.lotCounter = snapshot.lotCounter;
   if (!db.seeded) ensureSeed();

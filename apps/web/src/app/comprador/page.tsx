@@ -11,6 +11,7 @@ interface AvailableLot {
   code: string;
   name: string;
   state: string;
+  slug?: string;
   deviceCount: number;
   totalExpected: number;
   createdAt: string;
@@ -72,6 +73,13 @@ export default function BuyerPage() {
               <h2 className="text-lg font-bold">{lot.code} — {lot.name}</h2>
               <p className="text-sm">Estado: {lot.state} · Aparelhos: {lot.deviceCount}</p>
               <p className="text-sm">Total esperado (pré-avaliação): <strong>{brl(lot.totalExpected)}</strong></p>
+              {lot.slug && (
+                <p className="text-sm">
+                  <a className="font-semibold text-mint-dark underline" href={`/b2b/lotes/${lot.slug}`}>
+                    Abrir book público do lote (resumo por grade + laudos)
+                  </a>
+                </p>
+              )}
               <div>
                 <label className="label" htmlFor={`bid-${lot.id}`}>Seu lance (R$)</label>
                 <input

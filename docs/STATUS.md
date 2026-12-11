@@ -4,6 +4,37 @@ Atualizado: 2026-12-11 (prompt completo — **Marco A concluído** nesta branch:
 reconciliação PR #4 × main + remoção do posicionamento de vitrine. Marcos
 B–E aguardam confirmação do usuário.)
 
+## Operação B2B de 30 dias (2026-12-11, branch `feat/operacao-b2b-30d`)
+
+Auditoria PASSO 1 aprovada com defaults (estados mapeados sem renomear enums,
+`batch_certificates` própria, store+snapshot no piloto — ADR 0012). Os 4
+módulos foram implementados sobre o esqueleto existente:
+
+- **M1:** página pública `/spec` (critérios G1–G5 renderizados de
+  `@desengaveta/spec`) e comparativo triplo na calculadora (`/api/simulate`
+  devolve mercado × Índice Desengaveta × oferta imediata + fórmula aberta
+  base×fator−deduções); CTA "Tenho um lote desses aparelhos" → `/empresa`.
+- **M2:** ingestão CSV **e XLSX** (`exceljs`, mesmo `rowsToDevices`), aliases
+  PT/EN de colunas (modelo/capacidade/observacao), Luhn já existente ligado,
+  **match aproximado** de catálogo (tokens do modelo no texto livre, marca
+  embutida), pré-cotação em faixa **[G3, G1]** sem grade declarada e auditoria
+  de importação (`batch_imports`/store).
+- **M3:** bancada com saúde da bateria % (limiares da Spec sobrepõem o grade
+  da área), peças originais e método de sanitização (NIST 800-88 Purge/Clear);
+  busca por IMEI na fila; **`/laudo/[hash]`** público (IMEI mascarado) e
+  **`/certificado/[batchHash]`** NIST por lote (exige 100% vistoriado+wipe).
+- **M4:** **`/b2b/lotes/[slug]`** público com resumo consolidado por
+  modelo×grade, links de laudo, certificado e formulário de proposta fechada
+  (reusa `Bid`); `settleLot` grava o **ledger de transações** que alimenta o
+  Índice (mediana por modelo+grade; "em formação" até as primeiras vendas).
+- **Banco:** migration **0005** 100% aditiva aplicada e idempotente no
+  Postgres local (tabelas conferidas); schema Drizzle espelhado.
+- **Verificação:** lint limpo · typechecks raiz/web/db limpos · **105 testes**
+  (10 novos de `batch-ops.test.ts`) · build completo · `pnpm demo` CLOSED ·
+  smoke prod: `/spec` e `/simulador` 200, laudo/certificado/book inválidos
+  404, `/api/simulate` com comparativo conferindo (2600 × 0,8808 − 515,90 =
+  oferta 1774,10). e2e segue bloqueado neste macOS (sem binário Playwright).
+
 ## Gate de entrada da Fase 3 (2026-12-11, antes de qualquer mudança nova)
 
 Verde: `pnpm lint` limpo · `pnpm typecheck` (raiz) e web limpos · `pnpm test`
