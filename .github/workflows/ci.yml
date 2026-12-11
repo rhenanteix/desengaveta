@@ -12,9 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Sem `version:` — o pnpm/action-setup lê o campo packageManager do
+      # package.json (pnpm@9.15.0). Especificar os dois fazia o CI falhar
+      # em 5s com "Multiple versions of pnpm specified" (Marco A, gate).
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - uses: actions/setup-node@v4
         with:
