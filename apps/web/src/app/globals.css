@@ -3,8 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --bg: #faf6f0;
-  --fg: #2b2118;
+  --bg: #f7f5ef;
+  --fg: #121816;
+  --paper: #efece4;
+  --line: #e4e0d5;
+  --line-strong: #c8c2b2;
+  --ink-soft: #4a5550;
+  --muted: #6e7a74;
+  --forest: #0f4c3a;
+  --forest-dark: #0b392b;
+  --forest-soft: #e6f2ed;
+  --amber: #c87d16;
+  --amber-soft: #fdf4e6;
+  --success: #157347;
 }
 
 html {
@@ -22,9 +33,23 @@ body {
 }
 
 :focus-visible {
-  outline: 3px solid #2f7d63;
+  outline: 3px solid #0f4c3a;
   outline-offset: 2px;
   border-radius: 0.25rem;
+}
+
+/* Números tabulares: R$, %, quantidades e grades nunca "dançam". */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barras de reputação/oferta: largura animada ao entrar na viewport
+   ou ao trocar de cenário; sem transição com movimento reduzido. */
+.offer-bar {
+  transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer-bar { transition: none; }
 }
 
 @layer components {
@@ -32,16 +57,16 @@ body {
     @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 font-semibold transition-colors disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-mint-dark text-white shadow-sm shadow-mint/20 hover:bg-mint hover:shadow-md hover:shadow-mint/25;
+    @apply btn bg-forest text-white shadow-sm shadow-forest/20 hover:bg-forest-dark hover:shadow-md hover:shadow-forest/25;
   }
   .btn-honey {
-    @apply btn bg-honey text-white hover:bg-honey-dark;
+    @apply btn bg-amber2 text-white hover:bg-amber2-dark;
   }
   .btn-outline {
-    @apply btn border-2 border-mint-dark text-mint-dark hover:bg-mint-soft dark:hover:bg-mint-dark/20;
+    @apply btn border-2 border-forest text-forest hover:bg-forest-soft dark:border-mint-light dark:text-mint-light dark:hover:bg-forest-soft/20;
   }
   .card {
-    @apply rounded-3xl border border-honey-soft bg-white p-6 shadow-sm dark:border-stone-700 dark:bg-stone-900;
+    @apply rounded-3xl border border-line bg-white p-6 shadow-sm transition-all duration-200 hover:border-line-strong dark:border-stone-700 dark:bg-stone-900;
   }
   .input {
     @apply w-full rounded-2xl border border-stone-300 bg-white px-4 py-3 text-stone-900 placeholder:text-stone-400 focus:border-mint-dark dark:border-stone-600 dark:bg-stone-800 dark:text-stone-100;
@@ -50,7 +75,7 @@ body {
     @apply mb-1 block text-sm font-semibold text-stone-700 dark:text-stone-200;
   }
   .badge {
-    @apply inline-flex items-center rounded-full bg-mint-soft px-3 py-1 text-xs font-semibold text-mint-dark dark:bg-mint-dark/30 dark:text-mint-light;
+    @apply inline-flex items-center rounded-full bg-forest-soft px-3 py-1 text-xs font-semibold text-forest dark:bg-forest-soft/20 dark:text-mint-light;
   }
 }
 
@@ -81,9 +106,9 @@ body {
   transform: translateY(-4px);
   box-shadow: 0 16px 32px -16px rgba(43, 33, 24, 0.35);
 }
-.btn { transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease; }
+.btn { transition: all 0.2s ease; }
 .btn:hover { transform: translateY(-2px); }
-.btn:active { transform: translateY(0); }
+.btn:active { transform: translateY(0) scale(0.99); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -182,7 +207,7 @@ body {
 .dg-offer-in { animation: dg-offer-in .55s cubic-bezier(.22,1,.36,1) both; }
 /* Acento sob títulos: verde→mel, estático e discreto. */
 .dg-title-accent { position:relative; }
-.dg-title-accent::after { content:""; display:block; width:64px; height:5px; margin-top:12px; border-radius:999px; background:linear-gradient(90deg,#3e9a78,#c68a45); }
+.dg-title-accent::after { content:""; display:block; width:64px; height:5px; margin-top:12px; border-radius:999px; background:linear-gradient(90deg,#0f4c3a,#c87d16); }
 .dg-reveal { transform: translateY(18px); }
 .dg-reveal.dg-in { transform: translateY(0); }
 @media (prefers-reduced-motion: reduce) {
