@@ -13,7 +13,8 @@ export const pt = {
     products: "Produtos",
     contact: "Falar com a gente",
     howItWorks: "Como funciona",
-    business: "Para empresas",
+    grading: "Grading G1–G5",
+    business: "Empresas & Lotes",
     openSource: "Código aberto",
     faq: "Perguntas frequentes",
     privacy: "Privacidade",
@@ -26,10 +27,10 @@ export const pt = {
     toggleTheme: "Alternar tema claro/escuro",
   },
   hero: {
-    badge: "Para você e para a sua empresa • Padrão aberto",
-    title: "Celular parado na gaveta? Ele vale mais do que você imagina.",
+    badge: "Padrão aberto G1–G5 • Conta aberta • B2B e PF",
+    title: "Celular parado na gaveta? Veja quanto vale de verdade — e coloque compradores na disputa.",
     subtitle:
-      "A gente não compra o seu celular. A gente precifica com padrão aberto, coloca compradores para disputar, organiza vistoria, laudo e certificado — e você, pessoa ou empresa, escolhe a melhor oferta vendo a conta inteira. Sem atravessador, sem preço misterioso.",
+      "Não compramos nem vendemos. Avaliamos com o padrão aberto G1–G5, mostramos a referência explicada, a vistoria técnica com laudo e o certificado de apagamento — e você escolhe entre as ofertas.",
     ctaSimulator: "Simular um aparelho",
     ctaWaitlist: "Entrar na lista de espera",
     ctaBusiness: "Quero avaliar meu lote",
