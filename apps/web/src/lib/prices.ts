@@ -1,7 +1,8 @@
 // Leitura das tabelas de preço e da configuração de precificação.
-// Preço é configuração, nunca código: tudo vem de data/*.sample.json
-// (versionados). PRICE_DATA_VERIFIED=true só depois de substituir a base
-// por dados reais verificados.
+// Preço é configuração, nunca código. Base real: data/prices.json, gerada
+// por `pnpm prices:import` a partir de coleta com fonte/data/coletor/
+// revisão por registro (ver docs/price-data.md). Sem ela, cai para
+// data/prices.sample.json (valores de exemplo).
 import fs from "fs";
 import path from "path";
 
@@ -14,12 +15,27 @@ export interface PriceModel {
   resale_expected_brl: Record<Grade, number>;
 }
 
+export interface PriceProvenance {
+  brand: string;
+  model: string;
+  storage_gb: number;
+  grade: Grade;
+  resale_expected_brl: number;
+  source: string;
+  collected_at: string;
+  collected_by: string;
+  review_status: "draft" | "in_review" | "approved" | "rejected";
+  reviewed_by?: string;
+  notes?: string;
+}
+
 export interface PricesData {
   version: string;
   source: string;
   verified: boolean;
   currency: string;
   models: PriceModel[];
+  provenance?: PriceProvenance[];
 }
 
 export interface PricingConfig {
@@ -90,6 +106,11 @@ function readJson<T>(file: string, fallback: T): T {
 }
 
 export function loadPrices(): PricesData {
+  // Base real (coleta revisada) tem prioridade; sem ela, exemplo.
+  const real = readJson<PricesData | null>("prices.json", null);
+  if (real && Array.isArray(real.models) && real.models.length > 0) {
+    return real;
+  }
   return readJson<PricesData>("prices.sample.json", FALLBACK_PRICES);
 }
 
@@ -100,9 +121,22 @@ export function loadPricingConfig(): PricingConfig {
   );
 }
 
-/** true somente quando PRICE_DATA_VERIFIED=true (base real verificada). */
-export function isPricesVerified(): boolean {
-  return process.env.PRICE_DATA_VERIFIED === "true";
+/**
+ * A flag só liga com base revisada de verdade — as três condições juntas:
+ * 1. PRICE_DATA_VERIFIED=true no ambiente (decisão humana explícita);
+ * 2. a base carregada declara verified=true e source != "sample";
+ * 3. havendo proveniência, todo registro está approved com revisor.
+ * Ligar a variável sozinha NÃO tira o aviso de "valores de exemplo".
+ */
+export function isPricesVerified(prices: PricesData = loadPrices()): boolean {
+  if (process.env.PRICE_DATA_VERIFIED !== "true") return false;
+  if (!prices.verified || prices.source === "sample") return false;
+  if (prices.provenance && prices.provenance.length > 0) {
+    return prices.provenance.every(
+      (p) => p.review_status === "approved" && Boolean(p.reviewed_by),
+    );
+  }
+  return false;
 }
 
 export function listBrands(prices: PricesData): string[] {

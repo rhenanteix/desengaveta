@@ -1,59 +1,82 @@
 # Guia de deploy — Desengaveta / Aferi
 
-## Arquitetura de produção
+Estado em 2026-12-11: código pronto para publicar (build de produção verde,
+persistência no Postgres provada com restart). Falta só o que depende de
+conta/domínio do Rhenan — checklist no fim. Nada foi publicado ainda.
 
-- **App:** Vercel (Next.js, App Router) — ou containers simples.
-- **Banco:** Postgres gerenciado (qualquer provedor com Postgres 16+).
-- **Armazenamento:** bucket S3-compatível (fotos de vistoria, PDFs).
-- **E-mail:** Resend (com fallback no console em dev).
-- Sem Kubernetes: app serverless/containers simples, conforme o princípio 7
-  da arquitetura.
+## Arquitetura
+
+- **App:** Vercel (Next.js) — `vercel.json` na raiz já traz install/build
+  do monorepo. Alternativa: container simples rodando `next start`.
+- **Banco:** Postgres gerenciado (Neon, Supabase, Railway ou similar).
+  Com `DATABASE_URL`, o web persiste tudo (ver ADR 0008); sem, modo
+  memória de demo — **nunca** publicar sem `DATABASE_URL`.
+- **E-mail:** Resend (link mágico de login). Sem `RESEND_API_KEY`, ninguém
+  recebe link em produção.
+- **Storage S3:** fotos de vistoria ainda são URLs; bucket entra quando o
+  upload for ligado (variáveis já previstas no `.env.example`).
+
+## Passo a passo (publicação)
+
+1. **Banco:** criar Postgres gerenciado, copiar a connection string.
+2. **Migrations** (da sua máquina, uma vez):
+   ```bash
+   DATABASE_URL=<connection-string> DATABASE_SSL=true pnpm db:migrate
+   ```
+   Não rodar `pnpm db:seed` em produção (é dado de demonstração).
+3. **Vercel:** importar o repositório, root na raiz do repo (o
+   `vercel.json` cuida do resto), e configurar as variáveis abaixo.
+4. **Deploy** e conferir `https://<dominio>/api/health`:
+   deve responder `"persistence":"postgres"`.
+5. **Domínio:** apontar o DNS na Vercel e ajustar `NEXTAUTH_URL` para a
+   URL final; redeployar.
+6. **Teste de fumaça:** enviar contato/newsletter na landing, redeployar,
+   confirmar que o lead continua no admin; pedir link mágico e confirmar
+   que o e-mail chega.
 
 ## Variáveis de ambiente (produção)
 
-Copie `.env.example` e preencha com valores reais no provedor de deploy.
-Nunca commite segredos.
-
 | Variável | Obrigatória | Observação |
 | --- | --- | --- |
-| `DATABASE_URL` | sim | Postgres gerenciado, com SSL quando o provedor exigir. |
-| `NEXTAUTH_URL` | sim | URL pública do app (ex.: `https://desengaveta.exemplo`). |
-| `NEXTAUTH_SECRET` | sim | Segredo aleatório longo, gerado no deploy. |
-| `ADMIN_EMAIL` | sim | E-mail do administrador inicial. |
-| `PRICE_DATA_VERIFIED` | sim | `false` até a base real de preços estar no ar (ver `docs/price-data.md`). |
-| `RESEND_API_KEY` | sim | E-mail transacional; sem ela, só o fallback de console (não usar em produção). |
+| `DATABASE_URL` | sim | Postgres gerenciado. |
+| `DATABASE_SSL` | sim | `true` na maioria dos provedores. |
+| `NEXTAUTH_URL` | sim | URL pública final. |
+| `NEXTAUTH_SECRET` | sim | Segredo aleatório longo. |
+| `ADMIN_EMAIL` | sim | E-mail do administrador. |
+| `RESEND_API_KEY` | sim | Sem ela, link mágico não é enviado. |
 | `EMAIL_FROM` | sim | Remetente verificado no Resend. |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | sim | Bucket de fotos e PDFs. |
-| `PLAUSIBLE_DOMAIN` | não | Analytics sem cookies de terceiros; vazio desativa. |
-| `RETENTION_DAYS` | não | Padrão 365; ver `docs/retention-lgpd.md` (requer revisão jurídica). |
-| `DEMO_MODE` | não | `false` em produção. |
+| `PRICE_DATA_VERIFIED` | sim | `false` até a base real de preços. |
+| `DEMO_MODE` | sim | `false` em produção pública. |
+| `S3_*` | não ainda | Quando o upload de fotos for ligado. |
+| `PLAUSIBLE_DOMAIN` | não | Analytics sem cookies; vazio desativa. |
+| `RETENTION_DAYS` | não | Padrão 365 (requer revisão jurídica). |
 
-## Passos
+## Rodar local com banco
 
-1. Crie o banco Postgres gerenciado e o bucket S3.
-2. Configure as variáveis no provedor (Vercel → Settings → Environment
-   Variables).
-3. Rode as migrations contra o banco de produção:
+```bash
+pnpm db:up        # Postgres + MinIO (docker-compose)
+pnpm db:migrate
+DATABASE_URL=postgres://desengaveta:desengaveta@localhost:5432/desengaveta pnpm dev
+curl localhost:3000/api/health   # "persistence":"postgres"
+```
 
-   ```bash
-   DATABASE_URL="<url-de-producao>" pnpm db:migrate
-   ```
+Sem `DATABASE_URL`, `pnpm dev` roda em modo memória (demo).
 
-4. Faça o deploy (`git push` na branch de deploy ou deploy manual na Vercel).
-5. Verifique a rota de health e a página pública `/verificar/DEMO-0001`
-   (código de demonstração; em produção, use um certificado real).
-6. Rode o seed **somente** em ambiente de demonstração — nunca em produção
-   com dados reais.
+## Checklist — só o Rhenan pode fazer
 
-## Checklist de pré-lançamento
+- [ ] Conta Vercel (ou provedor escolhido) conectada ao GitHub.
+- [ ] Conta do Postgres gerenciado + connection string.
+- [ ] Domínio registrado e DNS apontado; checar INPI e @desengaveta.
+- [ ] Conta Resend + domínio de envio verificado (SPF/DKIM).
+- [ ] Preencher as variáveis acima no provedor (nunca no repo).
+- [ ] Custos: planos gratuitos costumam bastar para a vitrine; domínio é
+      o custo certo. Conferir preços atuais antes de assinar plano pago.
+- [ ] Revisão jurídica de privacidade/termos antes de divulgar.
 
-- [ ] `PRICE_DATA_VERIFIED=true` somente com base real verificada.
-- [ ] Política de privacidade e termos revisados por jurídico
-      (requer revisão jurídica).
-- [ ] Domínio configurado e HTTPS ativo.
-- [ ] E-mail (Resend) com remetente verificado.
-- [ ] Bucket S3 com acesso restrito (URLs assinadas para upload).
-- [ ] `DEMO_MODE=false`.
-- [ ] Backups do banco ativados no provedor gerenciado.
-- [ ] Job de limpeza por retenção configurado (ver `docs/retention-lgpd.md`).
-- [ ] Logs estruturados e rota de health monitorados.
+## Riscos conhecidos
+
+- Persistência por snapshot assume **uma instância** (ADR 0008). Na
+  Vercel serverless pode haver várias instâncias: para a vitrine de
+  dezembro o risco prático é baixo, mas antes do piloto com lotes reais
+  é preciso a migração relacional ou instância única (container).
+- Backups: ativar no provedor do Postgres.

@@ -51,7 +51,7 @@ export const deviceStatusEnum = pgEnum("device_status", [
   "WIPED_CERTIFIED",
   "DESTINED",
 ]);
-export const leadTypeEnum = pgEnum("lead_type", ["waitlist", "b2b"]);
+export const leadTypeEnum = pgEnum("lead_type", ["waitlist", "b2b", "contact", "newsletter"]);
 export const mdmStatusEnum = pgEnum("mdm_status", ["unlocked", "locked", "unknown"]);
 
 // ---------------------------------------------------------------------------
@@ -244,7 +244,7 @@ export const proposals = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     status: varchar("status", { length: 32 }).notNull().default("DRAFT"),
-    items: jsonb("items").$type<Record<string, unknown>>().notNull().default([]),
+    items: jsonb("items").$type<Record<string, unknown>[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -370,6 +370,9 @@ export const leads = pgTable(
     quantity: integer("quantity"),
     deviceType: text("device_type"),
     notes: text("notes"),
+    /** Landing contact form: who is talking to us. */
+    audience: varchar("audience", { length: 16 }),
+    message: text("message"),
     consentText: text("consent_text").notNull(),
     consentVersion: varchar("consent_version", { length: 32 }).notNull(),
     consentedAt: timestamp("consented_at", { withTimezone: true }).notNull(),
@@ -390,3 +393,21 @@ export const pricingConfigs = pgTable(
   },
   (t) => [uniqueIndex("pricing_configs_version_unique").on(t.version)],
 );
+
+// ---------------------------------------------------------------------------
+// App state snapshot (MVP persistence)
+// ---------------------------------------------------------------------------
+
+/**
+ * Snapshot durável do estado da aplicação web (store + sessões), gravado
+ * via Drizzle quando DATABASE_URL está presente. É a ponte do MVP: o
+ * domínio continua no store em memória, mas nada se perde ao reiniciar.
+ * Leads também são espelhados na tabela relacional `leads`. A migração
+ * completa entidade a entidade para as tabelas relacionais acima é o
+ * passo seguinte (ver docs/deploy.md e ADR 0008).
+ */
+export const appState = pgTable("app_state", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

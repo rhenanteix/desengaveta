@@ -1,4 +1,5 @@
-// Cabeçalho com navegação, alternância de tema claro/escuro e acesso à área restrita.
+// Cabeçalho da landing: navegação e contato. Sem login/cadastro aqui —
+// os portais internos existem, mas não são promovidos na vitrine.
 "use client";
 
 import Link from "next/link";
@@ -26,16 +27,18 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-honey-soft bg-cream/90 backdrop-blur dark:border-stone-700 dark:bg-stone-900/90">
+      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-mint to-honey" />
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-bold text-xl text-ink dark:text-cream">
-          <img src="/brand/logo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-xl object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+        <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-lg font-bold text-ink dark:text-cream sm:text-xl">
+          <img src="/brand/mascot.png" alt="" width={40} height={40} className="dg-wiggle-hover h-10 w-10 rounded-2xl object-cover object-[center_30%] ring-1 ring-honey-soft" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
           <span>{consumerBrand.name}</span>
           <span className="badge hidden sm:inline-flex">{t.brand.b2b}</span>
         </Link>
-        <nav aria-label="Navegação principal" className="hidden items-center gap-5 text-sm font-medium md:flex">
-          <Link href="/simulador">{t.nav.simulator}</Link>
+        <nav aria-label="Navegação principal" className="hidden items-center gap-4 whitespace-nowrap text-[13px] font-medium lg:flex xl:gap-5 xl:text-sm">
+          <Link href="/#produtos">{t.nav.products}</Link>
           <Link href="/#como-funciona">{t.nav.howItWorks}</Link>
           <Link href="/#empresas">{t.nav.business}</Link>
+          <Link href="/simulador">{t.nav.simulator}</Link>
           <Link href="/#codigo-aberto">{t.nav.openSource}</Link>
           <Link href="/#faq">{t.nav.faq}</Link>
         </nav>
@@ -49,8 +52,8 @@ export default function Header() {
           >
             {dark ? "☀️" : "🌙"}
           </button>
-          <Link href="/login" className="btn-outline px-4 py-2 text-sm">
-            {t.nav.login}
+          <Link href="/#contato" className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4">
+            {t.nav.contact}
           </Link>
         </div>
       </div>

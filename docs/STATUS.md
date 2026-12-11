@@ -1,8 +1,33 @@
 # STATUS — Desengaveta / Aferi
 
-Atualizado: 2026-12-11 01:05 -03 (Fase 0 + Fase 2 concluídas e verificadas
-localmente: 67 testes de unidade, lint, typecheck, build, `pnpm demo` e
-e2e Playwright — 9 passaram, 1 pulado — tudo verde em 3 rodadas seguidas).
+Atualizado: 2026-12-11 (Sprint MVP Virada, entregas 1, 2, 3, 4 e 5 — branch local
+`feat/landing-mvp-virada`, sem push/PR/deploy).
+
+## MVP da virada do ano (escopo decidido em 2026-12-11)
+
+A landing apresenta o produto até a virada; o sistema fica pronto para
+receber dados reais em janeiro. Posicionamento: **não compramos,
+precificamos e ajudamos** — intermediação neutra, B2B primeiro.
+
+| Item | Estado |
+| --- | --- |
+| Landing redesenhada B2B-first (hero empresa, comparador referência × ofertas × confiabilidade com dados sintéticos rotulados, motion sutil com `prefers-reduced-motion`, mascote integrado) | ✅ Nesta branch |
+| Landing v2 "cara de startup" (entrega 2): paleta calma mel/sálvia/creme, mascote interativo que conversa e inclina com o cursor, fluxo animado do lote em 6 passos com mascote caminhando, marquee, reveal ao rolar, produtos nomeados e explicados (Desengaveta, Aferi Lotes, Aferi Spec, comparador, laudo/certificado), tom informal para pessoas e formal para empresas | ✅ Nesta branch |
+| Landing v3 "mais motion e cor" (entrega 3, pedido do Rhenan): paleta viva verde/mel/coral/violeta/azul, gradientes por seção, título arco-íris animado, chips flutuantes com parallax no hero, mascote que pula com faíscas no clique, ofertas entrando em sequência com avatar/barra por comprador, contadores animados da demo, marquee colorido, cards de produto cada um com sua cor e tilt no hover; tudo desligado com `prefers-reduced-motion`; screenshots `docs/images/landing-v3-*` | ✅ Nesta branch |
+| Landing v4 "equilíbrio" (entrega 4, Rhenan achou a v3 exagerada): saturação reduzida, verde/mel principais e coral/violeta/azul só em acentos, título sem arco-íris (uma palavra em verde), cards de produto neutros com cor só no ícone/tag, marquee em tom único, comparador com cores suaves, 2 chips discretos sem parallax, mascote sem faíscas, botões sólidos sem brilho, tilt removido; motion que mostra o produto preservado (mascote interativo, fluxo animado, ofertas em sequência, reveal, contadores); `prefers-reduced-motion` mantido; screenshots `docs/images/landing-v4-*` | ✅ Nesta branch |
+| Sem login/cadastro na landing: header/footer sem "Entrar"; CTAs apontam para contato. Portais internos continuam existindo, só não são promovidos | ✅ Nesta branch |
+| Formulário de contato (pessoa/empresa/comprador/parceiro) + newsletter funcionais: novos kinds de lead `contact`/`newsletter` com consentimento LGPD registrado, honeypot, rate-limit, admin e exportação CSV; migration `0002` no schema do banco | ✅ Nesta branch |
+| Caminho de preços reais: template CSV de coleta + `pnpm prices:import` com proveniência (fonte/data/coletor/revisão) e rejeição de registro incompleto | ✅ Nesta branch |
+| Trava: aviso "valores de exemplo" só sai com `PRICE_DATA_VERIFIED=true` + base verificada + proveniência 100% aprovada | ✅ Nesta branch |
+| Checklist de dados reais de janeiro (preços, leads, compradores, parceiros) | ✅ `docs/dados-reais-janeiro.md` |
+| Landing v4 aprovada pelo Rhenan (2026-12-11) | ✅ | Equilíbrio cor/motion; seguir para banco/deploy autorizado |
+| Deploy público com domínio/HTTPS | ⏳ Pronto para publicar; falta conta/domínio do Rhenan (docs/deploy.md) |
+| Postgres persistente ligado ao web (entrega 5): snapshot do store+sessões em `app_state` via Drizzle + espelho relacional de leads, autosave 2s, restauração na subida; sem DATABASE_URL modo memória sinalizado | ✅ Provado com Postgres real + restart (lead, lote e sessão sobreviveram); ADR 0008 |
+| E-mail transacional (link mágico via Resend REST) | ✅ Código pronto; falta conta/domínio verificado |
+| Upload de fotos em S3 (hoje URLs) | ⏳ Próximo |
+| Coleta real de preços, compradores e parceiros recrutados | ⏳ Janeiro (trabalho humano) |
+
+---
 
 ## Resumo por fase
 
