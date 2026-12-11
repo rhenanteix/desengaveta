@@ -61,6 +61,9 @@ export default function InspectionForm({
   const [replacedPartsDetail, setReplacedPartsDetail] = useState("");
   const [liquidDamage, setLiquidDamage] = useState(false);
   const [wiped, setWiped] = useState(false);
+  const [batteryHealthPct, setBatteryHealthPct] = useState("");
+  const [originalParts, setOriginalParts] = useState(true);
+  const [wipeMethod, setWipeMethod] = useState("nist-800-88-purge");
   const [notes, setNotes] = useState("");
   const [inspectorName, setInspectorName] = useState("");
   const [status, setStatus] = useState("");
@@ -81,6 +84,9 @@ export default function InspectionForm({
       replacedPartsDetail,
       liquidDamage,
       wiped,
+      batteryHealthPct: batteryHealthPct ? Number(batteryHealthPct) : undefined,
+      originalParts,
+      wipeMethod,
       notes,
       inspectorName,
       finalize,
@@ -213,6 +219,49 @@ export default function InspectionForm({
           ))}
         </div>
       </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div>
+          <label className="label" htmlFor="insp-battery-pct">Saúde da bateria (%)</label>
+          <input
+            id="insp-battery-pct"
+            className="input"
+            type="number"
+            min={0}
+            max={100}
+            inputMode="numeric"
+            value={batteryHealthPct}
+            onChange={(e) => setBatteryHealthPct(e.target.value)}
+            placeholder="Ex.: 87 (sobrepõe o grade de bateria)"
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="insp-original-parts">Peças originais?</label>
+          <select
+            id="insp-original-parts"
+            className="input"
+            value={originalParts ? "sim" : "nao"}
+            onChange={(e) => setOriginalParts(e.target.value === "sim")}
+          >
+            <option value="sim">Sim, todas originais</option>
+            <option value="nao">Não — há peça de terceiro</option>
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="insp-wipe-method">Método de sanitização</label>
+          <select
+            id="insp-wipe-method"
+            className="input"
+            value={wipeMethod}
+            onChange={(e) => setWipeMethod(e.target.value)}
+          >
+            <option value="nist-800-88-purge">NIST 800-88 — Purge</option>
+            <option value="nist-800-88-clear">NIST 800-88 — Clear</option>
+            <option value="factory-reset">Reset de fábrica verificado</option>
+            <option value="other">Outro (detalhar nas observações)</option>
+          </select>
+        </div>
+      </div>
 
       <div className="flex flex-col gap-2 text-sm">
         <label className="flex items-center gap-2">
