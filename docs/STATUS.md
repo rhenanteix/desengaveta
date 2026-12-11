@@ -62,8 +62,10 @@ preço travado, painel básico de métricas e mocks de integração.
   migrate por adoção no banco antigo · smoke de produção: `/api/health`
   `"persistence":"postgres"`, lead newsletter gravado no snapshot **e** na
   tabela `leads`, landing 200 com a frase-guia e zero termos de vitrine/
-  login. e2e segue **não executável neste macOS** (Playwright sem binário
-  p/ mac13-arm64) — rodar no CI/Linux.
+  login. **CI no GitHub verde** na PR #5 (lint/typecheck/test/build, 54s) —
+  corrigida também a versão duplicada do pnpm no setup (o CI nem começava).
+  e2e segue **não executável neste macOS** (Playwright sem binário p/
+  mac13-arm64) — rodar no CI/Linux (workflow de e2e ainda não roda no CI).
 
 ## MVP da virada (PR #4, reconciliada)
 
