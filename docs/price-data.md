@@ -54,15 +54,29 @@ prazo na vitrine além do que o produto realmente faz.
 
 ## Como substituir a base de exemplo pela base real
 
-1. Substitua `data/prices.sample.json` por uma base verificada, com
-   `"source"` indicando a origem real e `"verified": true`.
-2. Revise `data/pricing-config.sample.json` (ou crie uma nova versão em
+O caminho oficial é a coleta com proveniência — nunca editar JSON na mão:
+
+1. Preencha o template `data/prices-collection.template.csv`: uma linha
+   por modelo/capacidade/grade (G1 a G5), com `source` (de onde veio o
+   preço), `collected_at` (AAAA-MM-DD), `collected_by` (quem coletou),
+   `review_status` (`draft` → `in_review` → `approved`) e `reviewed_by`
+   (quem revisou; obrigatório para aprovar).
+2. Rode `pnpm prices:import coleta.csv`. O importador **rejeita** registro
+   sem fonte/data/coletor, fonte `sample`, data futura, duplicidade,
+   grade faltando e preço não monotônico. Se recusar, nenhum arquivo é
+   gerado — corrija a coleta.
+3. O resultado é `data/prices.json` (o web passa a usá-lo automaticamente)
+   com `provenance` por registro. `verified: true` só nasce se **todos**
+   os registros estiverem aprovados e revisados.
+4. Revise `data/pricing-config.sample.json` (ou crie uma nova versão em
    `pricing_configs` no banco, marcando-a como ativa).
-3. Defina `PRICE_DATA_VERIFIED=true` no ambiente.
-4. Rode os testes do motor (`pnpm test`) — a soma da cascata e a
-   monotonicidade (estado pior nunca aumenta o preço) devem continuar passando.
-5. Faça a troca em PR com revisão: a troca de base de preços é uma decisão de
-   produto, não um detalhe de deploy.
+5. Defina `PRICE_DATA_VERIFIED=true` no ambiente. Atenção: a variável
+   sozinha **não** tira o aviso de "valores de exemplo" — a interface
+   exige também base `verified=true` com proveniência 100% aprovada.
+6. Rode os testes do motor (`pnpm test`) e faça a troca em PR com
+   revisão: base de preços é decisão de produto, não detalhe de deploy.
+
+Checklist completo de prontidão: `docs/dados-reais-janeiro.md`.
 
 ## O que não fazer
 

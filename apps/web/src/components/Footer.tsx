@@ -12,9 +12,12 @@ export default function Footer() {
           <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">{b2bBrand.tagline}</p>
         </div>
         <nav aria-label="Links do rodapé" className="flex flex-col gap-2 text-sm">
+          <Link href="/#produtos">{t.nav.products}</Link>
+          <Link href="/#como-funciona">{t.nav.howItWorks}</Link>
           <Link href="/simulador">{t.nav.simulator}</Link>
+          <Link href="/#contato">{t.nav.contact}</Link>
+          <Link href="/#newsletter">{t.forms.newsletterTitle}</Link>
           <Link href="/privacidade">{t.footer.privacy}</Link>
-          <Link href="/login">{t.footer.login}</Link>
           <Link href="/verificar">{t.footer.verify}</Link>
         </nav>
         <div className="text-sm">

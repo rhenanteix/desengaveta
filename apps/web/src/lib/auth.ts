@@ -105,3 +105,29 @@ export function getSessionUserFromToken(token: string): SessionUser | null {
   if (!session || Date.now() > session.expiresAt) return null;
   return findUserById(session.userId);
 }
+
+// Snapshot de sessões/tokens para persistência (lib/persistence.ts).
+export interface AuthSnapshot {
+  magicTokens: MagicToken[];
+  sessions: Session[];
+}
+
+export function serializeAuth(): AuthSnapshot {
+  const now = Date.now();
+  return {
+    magicTokens: [...magicTokens.values()].filter((t) => t.expiresAt > now),
+    sessions: [...sessions.values()].filter((s) => s.expiresAt > now),
+  };
+}
+
+export function restoreAuth(snapshot: AuthSnapshot): void {
+  const now = Date.now();
+  magicTokens.clear();
+  sessions.clear();
+  for (const t of snapshot.magicTokens) {
+    if (t.expiresAt > now) magicTokens.set(t.token, t);
+  }
+  for (const s of snapshot.sessions) {
+    if (s.expiresAt > now) sessions.set(s.token, s);
+  }
+}

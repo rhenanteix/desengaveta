@@ -43,6 +43,10 @@ export const priceTableSchema = z
   .object({
     version: z.string(),
     source: z.string(),
+    // Proveniência por registro (fonte, data, coletor, revisão) quando a
+    // base vem de coleta real — ver price-import.ts. Opcional para a base
+    // de exemplo continuar válida.
+    provenance: z.array(z.record(z.unknown())).optional(),
     verified: z.boolean(),
     currency: z.literal("BRL"),
     notes: z.string().optional(),
@@ -444,3 +448,16 @@ export function parsePriceTable(data: unknown): PriceTable {
 export function parsePricingConfig(data: unknown): PricingConfig {
   return pricingConfigSchema.parse(data);
 }
+
+export {
+  importPricesCsv,
+  parseCsv,
+  priceRecordSchema,
+  PRICE_CSV_COLUMNS,
+  REVIEW_STATUSES,
+  type ImportedPriceTable,
+  type PriceImportError,
+  type PriceImportResult,
+  type PriceRecord,
+  type ReviewStatus,
+} from "./price-import.js";

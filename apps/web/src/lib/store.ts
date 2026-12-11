@@ -52,9 +52,13 @@ export interface ConsentRecord {
   at: string;
 }
 
+export type LeadKind = "waitlist" | "b2b" | "contact" | "newsletter";
+
 export interface Lead {
   id: string;
-  kind: "waitlist" | "b2b";
+  kind: LeadKind;
+  /** Quem está falando com a gente (formulário de contato da landing). */
+  audience?: "person" | "company" | "buyer" | "partner";
   name?: string;
   company?: string;
   role?: string;
@@ -1529,4 +1533,65 @@ export function getMetrics(): Metrics {
       certificates: db.certificates.size,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Snapshot (persistência no Postgres via lib/persistence.ts)
+// ---------------------------------------------------------------------------
+export interface StoreSnapshot {
+  version: 1;
+  orgs: Organization[];
+  users: SessionUser[];
+  leads: Lead[];
+  lots: Lot[];
+  devices: LotDevice[];
+  inspections: [string, Inspection][];
+  proposals: [string, Proposal][];
+  prequotes: [string, PrequoteResult][];
+  settlements: [string, Settlement][];
+  certificates: [string, Certificate][];
+  bids: Bid[];
+  events: StoreEvent[];
+  seeded: boolean;
+  lotCounter: number;
+}
+
+export function serializeStore(): StoreSnapshot {
+  ensureSeed();
+  return {
+    version: 1,
+    orgs: [...db.orgs.values()],
+    users: [...db.users.values()],
+    leads: [...db.leads.values()],
+    lots: [...db.lots.values()],
+    devices: [...db.devices.values()],
+    inspections: [...db.inspections.entries()],
+    proposals: [...db.proposals.entries()],
+    prequotes: [...db.prequotes.entries()],
+    settlements: [...db.settlements.entries()],
+    certificates: [...db.certificates.entries()],
+    bids: db.bids,
+    events: db.events,
+    seeded: db.seeded,
+    lotCounter: db.lotCounter,
+  };
+}
+
+export function restoreStore(snapshot: StoreSnapshot): void {
+  if (snapshot.version !== 1) throw new Error("Snapshot incompatível.");
+  db.orgs = new Map(snapshot.orgs.map((o) => [o.id, o]));
+  db.users = new Map(snapshot.users.map((u) => [u.id, u]));
+  db.leads = new Map(snapshot.leads.map((l) => [l.id, l]));
+  db.lots = new Map(snapshot.lots.map((l) => [l.id, l]));
+  db.devices = new Map(snapshot.devices.map((d) => [d.id, d]));
+  db.inspections = new Map(snapshot.inspections);
+  db.proposals = new Map(snapshot.proposals);
+  db.prequotes = new Map(snapshot.prequotes);
+  db.settlements = new Map(snapshot.settlements);
+  db.certificates = new Map(snapshot.certificates);
+  db.bids = snapshot.bids;
+  db.events = snapshot.events;
+  db.seeded = snapshot.seeded;
+  db.lotCounter = snapshot.lotCounter;
+  if (!db.seeded) ensureSeed();
 }
