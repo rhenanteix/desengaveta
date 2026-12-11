@@ -364,6 +364,40 @@ export interface TransactionRecord {
   source: "settlement";
 }
 
+// ---------------------------------------------------------------------------
+// Market intelligence (Simulador & Indexador): snapshot cacheado de mercado
+// por modelo+capacidade, alimentando termômetro e empresas (sem checkout).
+// ---------------------------------------------------------------------------
+
+export interface MarketStats {
+  minCents: number;
+  medianCents: number;
+  avgCents: number;
+  maxCents: number;
+  sampleSize: number;
+}
+
+export interface MerchantListing {
+  companyName: string;
+  listingTitle: string;
+  priceCents: number | null;
+  condition: "Novo" | "Seminovo/Recondicionado";
+  url: string;
+  logoDomain: string;
+  source: "mercadolivre" | "serper" | "catalog";
+}
+
+export interface MarketSnapshotRecord {
+  key: string;
+  modelKey: string;
+  capacityGb: number;
+  query: string;
+  stats: MarketStats;
+  companies: MerchantListing[];
+  sources: { mercadolivre: boolean; serper: boolean; catalog: boolean };
+  createdAt: string;
+}
+
 export interface StoreEvent {
   id: string;
   entityType: string;
@@ -409,6 +443,7 @@ type DbState = {
   batchCertificates: Map<string, BatchCertificate>;
   transactions: TransactionRecord[];
   importBatches: ImportBatchRecord[];
+  marketSnapshots: Map<string, MarketSnapshotRecord>;
   seeded: boolean;
   lotCounter: number;
 };
@@ -434,6 +469,7 @@ const db: DbState =
     batchCertificates: new Map<string, BatchCertificate>(),
     transactions: [] as TransactionRecord[],
     importBatches: [] as ImportBatchRecord[],
+    marketSnapshots: new Map<string, MarketSnapshotRecord>(),
     seeded: false,
     lotCounter: 0,
   });
@@ -517,6 +553,7 @@ function ensureBatchOpsState(): void {
   db.batchCertificates ??= new Map<string, BatchCertificate>();
   db.transactions ??= [];
   db.importBatches ??= [];
+  db.marketSnapshots ??= new Map<string, MarketSnapshotRecord>();
 }
 
 function slugify(text: string): string {
@@ -753,6 +790,7 @@ export function resetStore(): void {
   db.batchCertificates = new Map();
   db.transactions = [];
   db.importBatches = [];
+  db.marketSnapshots = new Map();
   db.lotCounter = 0;
   db.seeded = false;
   ensureSeed();
@@ -2007,6 +2045,24 @@ export function getDesengavetaIndex(
 }
 
 // ---------------------------------------------------------------------------
+// Market intelligence: cache de snapshot de mercado (TTL 12h na camada de
+// serviço; aqui só leitura/escrita — ver lib/market/index.ts).
+// ---------------------------------------------------------------------------
+
+export function getMarketSnapshotRecord(key: string): MarketSnapshotRecord | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  return db.marketSnapshots.get(key) ?? null;
+}
+
+export function saveMarketSnapshotRecord(record: MarketSnapshotRecord): MarketSnapshotRecord {
+  ensureSeed();
+  ensureBatchOpsState();
+  db.marketSnapshots.set(record.key, record);
+  return record;
+}
+
+// ---------------------------------------------------------------------------
 // Métricas (painel do admin) — o ativo de dados do projeto
 // ---------------------------------------------------------------------------
 export interface Metrics {
@@ -2124,6 +2180,7 @@ export interface StoreSnapshot {
   batchCertificates?: [string, BatchCertificate][];
   transactions?: TransactionRecord[];
   importBatches?: ImportBatchRecord[];
+  marketSnapshots?: [string, MarketSnapshotRecord][];
   seeded: boolean;
   lotCounter: number;
 }
@@ -2149,6 +2206,7 @@ export function serializeStore(): StoreSnapshot {
     batchCertificates: [...db.batchCertificates.entries()],
     transactions: db.transactions,
     importBatches: db.importBatches,
+    marketSnapshots: [...db.marketSnapshots.entries()],
     seeded: db.seeded,
     lotCounter: db.lotCounter,
   };
@@ -2172,6 +2230,7 @@ export function restoreStore(snapshot: StoreSnapshot): void {
   db.batchCertificates = new Map(snapshot.batchCertificates ?? []);
   db.transactions = snapshot.transactions ?? [];
   db.importBatches = snapshot.importBatches ?? [];
+  db.marketSnapshots = new Map(snapshot.marketSnapshots ?? []);
   db.seeded = snapshot.seeded;
   db.lotCounter = snapshot.lotCounter;
   if (!db.seeded) ensureSeed();
