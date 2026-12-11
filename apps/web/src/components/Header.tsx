@@ -1,59 +1,150 @@
-// Cabeçalho com navegação, alternância de tema claro/escuro e acesso à área restrita.
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState } from "react";
-import { t } from "@/lib/i18n";
-import { consumerBrand } from "@/lib/brands";
+import { usePathname } from "next/navigation";
+
+import { instagramUrl } from "@/lib/brands";
+
+const links = [
+  ["Vender / Trocar", "/#vender"],
+  ["Comprar seminovo", "/#comprar"],
+  ["Como funciona", "/#vitrine"],
+  ["Para empresas", "/empresas"],
+];
 
 export default function Header() {
+  const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
-
+  const pathname = usePathname();
+  const home = pathname === "/";
   useEffect(() => {
-    const saved = window.localStorage.getItem("dg-theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const isDark = saved ? saved === "dark" : prefersDark;
-    setDark(isDark);
-    document.documentElement.classList.toggle("dark", isDark);
-  }, []);
-
-  const toggle = () => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem("dg-theme");
+    } catch {
+      /* Storage can be disabled. */
+    }
+    const next =
+      !home && (saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+    setDark(next);
+    document.documentElement.classList.toggle("dark", next);
+  }, [home]);
+  function toggleTheme() {
     const next = !dark;
     setDark(next);
     document.documentElement.classList.toggle("dark", next);
-    window.localStorage.setItem("dg-theme", next ? "dark" : "light");
-  };
-
+    try {
+      localStorage.setItem("dg-theme", next ? "dark" : "light");
+    } catch {
+      /* Keep the in-session preference. */
+    }
+  }
   return (
-    <header className="sticky top-0 z-40 border-b border-honey-soft bg-cream/90 backdrop-blur dark:border-stone-700 dark:bg-stone-900/90">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-2 font-bold text-xl text-ink dark:text-cream">
-          <img src="/brand/logo.png" alt="" width={36} height={36} className="h-9 w-9 rounded-xl object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-          <span>{consumerBrand.name}</span>
-          <span className="badge hidden sm:inline-flex">{t.brand.b2b}</span>
+    <header className="site-header">
+      <a href="#conteudo" className="skip-link">
+        Pular para o conteúdo
+      </a>
+      <div className="header-inner">
+        <Link
+          href="/"
+          aria-label="Desengaveta — início"
+          className="brand-lockup"
+          onClick={() => setOpen(false)}
+        >
+          <Image src="/brand/mascot.png" alt="" width={48} height={48} />
+          <span>
+            desengaveta<span className="brand-period">.</span>
+          </span>
         </Link>
-        <nav aria-label="Navegação principal" className="hidden items-center gap-5 text-sm font-medium md:flex">
-          <Link href="/simulador">{t.nav.simulator}</Link>
-          <Link href="/#como-funciona">{t.nav.howItWorks}</Link>
-          <Link href="/#empresas">{t.nav.business}</Link>
-          <Link href="/#codigo-aberto">{t.nav.openSource}</Link>
-          <Link href="/#faq">{t.nav.faq}</Link>
+        <nav className="desktop-nav" aria-label="Navegação principal">
+          {links.map(([label, href]) => (
+            <Link key={href} href={href}>
+              {label}
+            </Link>
+          ))}
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="header-actions">
+          {!home && (
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Alternar tema claro/escuro"
+              aria-pressed={dark}
+              className="theme-toggle"
+            >
+              {dark ? "☀" : "☾"}
+            </button>
+          )}
+          <a
+            href={instagramUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="header-insta"
+            aria-label="Instagram da Desengaveta (@desengaveta)"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect
+                x="2.5"
+                y="2.5"
+                width="19"
+                height="19"
+                rx="5.5"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
+              <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2" />
+              <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
+            </svg>
+            <span className="desktop-only-label">@desengaveta</span>
+          </a>
+          <Link href="/login" className="login-link">
+            Entrar <span aria-hidden="true">↗</span>
+          </Link>
+          <a href="/#interesse-b2b" className="header-cta">
+            Vamos conversar <span aria-hidden="true">↗</span>
+          </a>
           <button
             type="button"
-            onClick={toggle}
-            aria-label={t.nav.toggleTheme}
-            aria-pressed={dark}
-            className="rounded-2xl border border-stone-300 px-3 py-2 text-sm dark:border-stone-600"
+            className="menu-toggle"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            aria-label={open ? "Fechar menu" : "Abrir menu"}
+            onClick={() => setOpen(!open)}
           >
-            {dark ? "☀️" : "🌙"}
+            {open ? "✕" : "☰"}
           </button>
-          <Link href="/login" className="btn-outline px-4 py-2 text-sm">
-            {t.nav.login}
-          </Link>
         </div>
       </div>
+      {open && (
+        <nav
+          id="mobile-nav"
+          className="mobile-nav"
+          aria-label="Navegação móvel"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setOpen(false);
+              document.querySelector<HTMLButtonElement>(".menu-toggle")?.focus();
+            }
+          }}
+        >
+          {links.map(([label, href]) => (
+            <Link key={href} href={href} onClick={() => setOpen(false)}>
+              {label}
+            </Link>
+          ))}
+          <a href="/simulador" onClick={() => setOpen(false)}>
+            Simular meu aparelho ↗
+          </a>
+          <a href={instagramUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+            Instagram @desengaveta ↗
+          </a>
+          <a href="/#interesse-b2b" onClick={() => setOpen(false)}>
+            Vamos conversar ↗
+          </a>
+        </nav>
+      )}
     </header>
   );
 }

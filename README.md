@@ -1,71 +1,165 @@
-# Desengaveta / Aferi
+<div align="center">
+  <img src="apps/web/public/brand/logo.png" alt="Desengaveta — Dê vida ao que está guardado" width="640" />
 
-> **Summary (EN):** Desengaveta is a Brazilian open-source trade-in project for used phones: an open grading standard (Aferi Spec), a transparent quoting engine (Aferi Engine) and B2B lot intake (Aferi Lotes). Code is Apache-2.0; the specification documentation is CC BY 4.0.
+# Celular parado. Potencial em movimento.
 
-O Desengaveta é um projeto open source brasileiro de trade-in e recompra de celulares usados. A tese é **neutralidade + dado**: um padrão aberto de grading/laudo, um motor de cotação transparente e a captação B2B de lotes (frotas de empresas) como primeiro canal de receita.
+**Infraestrutura aberta para o próximo ciclo dos celulares.**
 
-- **Desengaveta** — marca de consumidor ("tire o celular da gaveta").
-- **Aferi** — nome de trabalho do padrão aberto e da área B2B (Aferi Spec, Aferi Engine, Aferi Lotes). Marcas configuradas em um único arquivo: [`data/brands.json`](data/brands.json).
+Entrada de lotes · Avaliação padronizada · Cotação transparente · Recompra rastreável
 
-> ⚠️ **Valores de exemplo:** os preços em `data/prices.sample.json` são fictícios, apenas para desenvolvimento e demonstração. A interface exibe o aviso "valores de exemplo" enquanto `PRICE_DATA_VERIFIED` não for `true`. Veja [docs/decisions/0002-preco-e-configuracao.md](docs/decisions/0002-preco-e-configuracao.md).
+[Conheça o produto](#o-produto) · [Execute localmente](#comece-por-aqui) · [Documentação](#documentação) · [Contribua](CONTRIBUTING.md)
 
-## Como rodar (5 minutos)
+![Status: MVP em validação](https://img.shields.io/badge/status-MVP_em_valida%C3%A7%C3%A3o-628651?style=flat-square)
+![Código: Apache 2.0](https://img.shields.io/badge/c%C3%B3digo-Apache_2.0-183e35?style=flat-square)
+![Especificação: CC BY 4.0](https://img.shields.io/badge/spec-CC_BY_4.0-c98a4b?style=flat-square)
+</div>
+
+---
+
+## O produto
+
+O **Desengaveta** é um projeto brasileiro open source para organizar o caminho entre um celular parado e sua próxima vida. Conectamos a entrada de lotes, a avaliação técnica e a decisão de recompra em um fluxo com critérios e custos explícitos.
+
+Nosso foco são **operações de recompra e revenda de seminovos**, empresas com frotas de celulares e parceiros de vistoria. O simulador também permite que consumidores explorem uma cotação e entrem na lista de espera.
+
+**Aferi** é o nome de trabalho da tecnologia B2B do Desengaveta. As duas marcas são configuradas em [`data/brands.json`](data/brands.json).
+
+| Camada           | O que faz                                                                  | Onde conhecer                            |
+| :--------------- | :------------------------------------------------------------------------- | :--------------------------------------- |
+| **Aferi Spec**   | Critérios abertos de grading, de G1 a G5, e estrutura dos laudos           | [Especificação](packages/spec/README.md) |
+| **Aferi Engine** | Cotação com composição de custos e comparação entre declarado e constatado | [Motor](packages/engine/README.md)       |
+| **Aferi Lotes**  | Jornada do lote, da importação ao acerto e certificado                     | [Workflow](packages/workflow/README.md)  |
+
+## Uma operação, de ponta a ponta
+
+```mermaid
+flowchart LR
+    A[Importação CSV] --> B[Pré-avaliação]
+    B --> C[Aceite e coleta]
+    C --> D[Recebimento e vistoria]
+    D --> E[Proposta e decisão]
+    E --> F[Acerto e certificado]
+```
+
+- **Empresa:** envia aparelhos, acompanha propostas e decide sobre o lote.
+- **Parceiro técnico:** registra a vistoria, fotos e confirmação de apagamento.
+- **Comprador:** consulta lotes disponíveis e registra propostas.
+- **Administração:** coordena a operação, atribui parceiros e registra o acerto.
+
+O certificado documenta o registro do apagamento informado na vistoria e permite verificação pública. Ele não executa o apagamento do aparelho.
+
+> **Estado atual:** MVP em validação local. O app usa um store em memória; reiniciar o servidor perde os dados. As integrações externas são simuladas, e coleta e pagamento são registrados manualmente. O pacote de banco existe, mas sua conexão ao app ainda é uma etapa de produção. Veja [status e próximos passos](docs/STATUS.md).
+>
+> **Preços de demonstração:** `data/prices.sample.json` contém valores fictícios. Mantenha `PRICE_DATA_VERIFIED=false` até substituir e verificar a base. A prévia da landing também é ilustrativa, sem métricas de clientes reais.
+
+## Comece por aqui
+
+### Pré-requisitos
+
+- Node.js **20 ou superior** (veja [`.nvmrc`](.nvmrc)).
+- pnpm **9.15.0**, definido no `packageManager` do projeto.
+- Docker apenas para experimentar a infraestrutura local de banco e storage.
+
+### Aplicação web
 
 ```bash
 pnpm install
-pnpm db:up        # Postgres + MinIO locais
-pnpm db:migrate
-pnpm db:seed
+cp .env.example apps/web/.env.local
 pnpm dev
 ```
 
-## Scripts
+Abra **[localhost:3000](http://localhost:3000)**. O script prepara os pacotes internos antes de iniciar o Next.js. Ajuste o segredo de desenvolvimento no arquivo de ambiente e nunca versione credenciais reais.
 
-| Script | O quê |
-| --- | --- |
-| `pnpm dev` | app web em desenvolvimento |
-| `pnpm build` | build de todos os pacotes |
-| `pnpm lint` / `pnpm typecheck` | qualidade estática |
-| `pnpm test` | testes unitários (Vitest) |
-| `pnpm test:e2e` | testes end-to-end (Playwright) |
-| `pnpm demo` | demonstração do fluxo B2B |
+| Rota                                               | Experiência                                                        |
+| :------------------------------------------------- | :----------------------------------------------------------------- |
+| `/`                                                | Landing B2B, apresentação da plataforma e formulários de interesse |
+| `/simulador`                                       | Cotação de exemplo com composição dos custos                       |
+| `/empresas`                                        | Entrada para empresas com lotes e frotas                           |
+| `/login`                                           | Acesso aos portais por link mágico                                 |
+| `/empresa` · `/parceiro` · `/comprador` · `/admin` | Portais por papel                                                  |
+| `/verificar/[codigo]`                              | Verificação pública de um certificado pelo código                  |
 
-## Estrutura
+### Demonstração e infraestrutura opcional
 
+```bash
+# Demonstração do fluxo B2B pelo terminal
+pnpm demo
+
+# Postgres + MinIO locais (não substituem o store em memória do app)
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
 ```
-apps/web            Next.js: landing, simulador, portais
-packages/spec       JSON Schemas versionados + tipos + validadores (CC BY 4.0)
-packages/engine     motor de cotação e comparação declarado x constatado (puro)
-packages/workflow   máquinas de estados de lote e aparelho (puro)
-packages/integrations  interfaces + providers mock (IMEI, pagamento, logística, mensagens, storage)
-packages/db         schema Drizzle, migrações, seeds
-data/               prices.sample.json, pricing-config.sample.json, brands.json
-docs/               decisions/ (ADRs), spec/, launch/, STATUS.md
+
+Consulte [o pacote de banco](packages/db/README.md) e [os provedores de integração](packages/integrations/README.md) para detalhes de configuração.
+
+## Desenvolvimento
+
+| Comando                                    | Finalidade                                  |
+| :----------------------------------------- | :------------------------------------------ |
+| `pnpm dev`                                 | Iniciar a aplicação web                     |
+| `pnpm build`                               | Compilar os pacotes e a aplicação           |
+| `pnpm lint`                                | Executar ESLint                             |
+| `pnpm typecheck`                           | Verificar os tipos do workspace             |
+| `pnpm --filter @desengaveta/web typecheck` | Verificar os tipos da aplicação web         |
+| `pnpm test`                                | Executar testes unitários com Vitest        |
+| `pnpm test:e2e`                            | Executar fluxos de navegador com Playwright |
+| `pnpm format`                              | Formatar o repositório com Prettier         |
+
+Para preparar o navegador dos testes: `pnpm exec playwright install chromium`. Os testes end-to-end iniciam o servidor local automaticamente e cobrem simulador, leads e fluxo B2B.
+
+```text
+apps/web/              Next.js · landing, simulador, APIs e portais
+packages/spec/         Schemas versionados, tipos e validadores
+packages/engine/       Motor de cotação e comparação de avaliações
+packages/workflow/     Máquinas de estados de lotes e aparelhos
+packages/integrations/ Contratos e provedores simulados
+packages/db/           Schema Drizzle, migrações e seeds
+data/                  Marcas, preços e configurações de exemplo
+docs/                  Especificação, decisões e material de lançamento
+tests/e2e/             Fluxos completos com Playwright
 ```
 
-## Status e roadmap
+## Identidade e experiência
 
-Veja [`docs/STATUS.md`](docs/STATUS.md).
+<div align="center">
+  <img src="apps/web/public/brand/mascot.png" alt="Mascote Desengaveta: uma gaveta sorridente acolhendo um celular" width="240" />
 
-- **Fase 0 — Vitrine (concluída localmente):** landing, simulador de cotação,
-  formulários de leads, Aferi Spec v0.1, motor de cotação v0.1, material de
-  lançamento.
-- **Fase 2 — MVP B2B enxuto / Aferi Lotes (concluída localmente):**
-  organizações e papéis, importação de lote por CSV, pré-avaliação, coleta e
-  recebimento, vistoria com laudo, proposta final com preço travado, acerto,
-  certificado de apagamento e destinação, calibração e métricas.
-- **Fase 3 (próxima):** a definir a partir da validação da Fase 2 — ver
-  [`docs/STATUS.md`](docs/STATUS.md).
+**Bom demais para ficar na gaveta.**
 
-## Como contribuir
+Nosso mascote traduz o propósito: acolher a tecnologia parada e abrir espaço para um novo ciclo.
+</div>
 
-Leia [`CONTRIBUTING.md`](CONTRIBUTING.md) e o guia de contribuição de dados
-de preço em [`docs/price-data.md`](docs/price-data.md). Commits seguem
-Conventional Commits, em branches por marco, com um PR por marco.
+A landing combina fundo claro, verde profundo, tons naturais e uma prévia visual da plataforma. As animações de entrada e as microinterações respeitam `prefers-reduced-motion`. A navegação tem versão móvel, acesso por teclado e atalho para o conteúdo. Logo e mascote ficam em [`apps/web/public/brand`](apps/web/public/brand).
+
+## Documentação
+
+| Guia                                        | Conteúdo                                   |
+| :------------------------------------------ | :----------------------------------------- |
+| [Status do projeto](docs/STATUS.md)         | Entregas, limites e próximos passos        |
+| [Decisões de arquitetura](docs/decisions)   | Contexto e escolhas técnicas               |
+| [Especificação](docs/spec)                  | Critérios e documentação do padrão         |
+| [Dados de preço](docs/price-data.md)        | Como contribuir com uma base verificável   |
+| [Retenção de dados](docs/retention-lgpd.md) | Modelo de política e requisitos de revisão |
+| [Material de lançamento](docs/launch)       | Materiais de apresentação                  |
+
+## Contribua
+
+Comece pelo [guia de contribuição](CONTRIBUTING.md) e pelo [código de conduta](CODE_OF_CONDUCT.md). Dados de preço, critérios de avaliação, melhorias de acessibilidade e integrações são caminhos para participar. Os commits seguem Conventional Commits.
+
+Para relatar vulnerabilidades, consulte a [política de segurança](SECURITY.md).
 
 ## Licenças
 
-- Código: Apache-2.0 ([LICENSE](LICENSE)).
-- Documentação da especificação: CC BY 4.0 (ver `packages/spec/README.md`).
+- **Código:** [Apache-2.0](LICENSE).
+- **Documentação da especificação:** [CC BY 4.0](packages/spec/README.md).
+- Textos jurídicos, fiscais e de certificação são modelos sujeitos a revisão profissional; não constituem afirmação de conformidade.
 
-> Aviso: temas jurídicos (LGPD, fiscal, certificações) neste repositório são modelos e **requerem revisão jurídica** — não constituem afirmação de conformidade.
+---
+
+<details>
+<summary>About this project · English</summary>
+
+Desengaveta is a Brazilian open-source project for used-phone trade-in and buyback operations. Aferi combines an open grading standard, a transparent pricing engine and a B2B lot workflow. The current MVP runs with in-memory operational data, sample prices and mock integrations. It is intended for local demonstration and validation, not a production-ready commercial operation.
+
+</details>

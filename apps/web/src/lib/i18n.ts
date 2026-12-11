@@ -131,9 +131,9 @@ export const pt = {
     waitlistTitle: "Lista de espera",
     waitlistText:
       "Deixe seu contato e avisaremos quando a venda para consumidores estiver disponível na sua região.",
-    b2bTitle: "Interesse B2B — lotes e frotas",
+    b2bTitle: "Vamos conhecer sua operação",
     b2bText:
-      "Conte um pouco sobre o seu lote e nossa equipe retorna com os próximos passos.",
+      "Conte sobre sua empresa, os aparelhos e o que você procura: recompra, revenda, vistoria ou destinação de frotas.",
     name: "Nome",
     email: "E-mail",
     whatsapp: "WhatsApp (opcional)",
@@ -185,12 +185,31 @@ export const pt = {
       body: ["Sem marcas", "Marcas leves", "Riscos visíveis", "Amassada ou quebrada"],
       edges: ["Sem marcas", "Marcas leves", "Desgastadas", "Amassadas"],
       cameras: ["Funcionam bem", "Lente riscada", "Uma câmera com defeito", "Não funcionam"],
-      battery: ["Dura o dia todo", "Dura menos que antes", "Precisa carregar várias vezes", "Inchaço ou desligamentos"],
+      battery: [
+        "Dura o dia todo",
+        "Dura menos que antes",
+        "Precisa carregar várias vezes",
+        "Inchaço ou desligamentos",
+      ],
       functions: ["Tudo funciona", "Um recurso com defeito", "Vários recursos com defeito"],
-      locks: ["Sem bloqueios", "Bloqueio de tela esquecido", "Conta vinculada (iCloud/Google)", "Bloqueio de operadora ou gestão corporativa"],
-      accessories: ["Completos (caixa, carregador e cabo)", "Só carregador e cabo", "Só o aparelho"],
+      locks: [
+        "Sem bloqueios",
+        "Bloqueio de tela esquecido",
+        "Conta vinculada (iCloud/Google)",
+        "Bloqueio de operadora ou gestão corporativa",
+      ],
+      accessories: [
+        "Completos (caixa, carregador e cabo)",
+        "Só carregador e cabo",
+        "Só o aparelho",
+      ],
       liquid: ["Nunca", "Contato leve, funciona normalmente", "Contato com dano aparente"],
-      replacedParts: ["Não, tudo original", "Sim, com peças originais", "Sim, com peças não originais", "Não sei"],
+      replacedParts: [
+        "Não, tudo original",
+        "Sim, com peças originais",
+        "Sim, com peças não originais",
+        "Não sei",
+      ],
     },
   },
   portals: {
@@ -264,8 +283,7 @@ export const pt = {
       "Modelo de texto — requer revisão jurídica. Este documento ainda não foi revisado por um profissional do direito.",
   },
   misc: {
-    samplePricesWarning:
-      "Valores de exemplo — a base de preços ainda não foi verificada.",
+    samplePricesWarning: "Valores de exemplo — a base de preços ainda não foi verificada.",
     currency: "BRL",
     back: "Voltar",
     close: "Fechar",

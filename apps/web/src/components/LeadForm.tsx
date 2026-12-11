@@ -20,8 +20,13 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
     const form = new FormData(e.currentTarget);
     const payload: Record<string, unknown> = { kind };
     for (const [key, value] of form.entries()) payload[key] = value;
-    payload.consent = { text: CONSENT_TEXT, version: CONSENT_VERSION, at: new Date().toISOString() };
+    payload.consent = {
+      text: CONSENT_TEXT,
+      version: CONSENT_VERSION,
+      at: new Date().toISOString(),
+    };
     if (payload.quantity) payload.quantity = Number(payload.quantity);
+    else delete payload.quantity;
     try {
       const res = await fetch("/api/leads", {
         method: "POST",
@@ -50,7 +55,7 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="card flex flex-col gap-4" noValidate>
+    <form onSubmit={onSubmit} className="card flex flex-col gap-4">
       <h3 className="text-lg font-bold">
         {kind === "waitlist" ? t.forms.waitlistTitle : t.forms.b2bTitle}
       </h3>
@@ -61,53 +66,115 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
       {kind === "b2b" ? (
         <>
           <div>
-            <label className="label" htmlFor={`${kind}-company`}>{t.forms.company} *</label>
-            <input id={`${kind}-company`} name="company" required className="input" autoComplete="organization" />
+            <label className="label" htmlFor={`${kind}-company`}>
+              {t.forms.company} *
+            </label>
+            <input
+              id={`${kind}-company`}
+              name="company"
+              required
+              className="input"
+              autoComplete="organization"
+            />
           </div>
           <div>
-            <label className="label" htmlFor={`${kind}-role`}>{t.forms.role}</label>
-            <input id={`${kind}-role`} name="role" className="input" autoComplete="organization-title" />
+            <label className="label" htmlFor={`${kind}-role`}>
+              {t.forms.role}
+            </label>
+            <input
+              id={`${kind}-role`}
+              name="role"
+              className="input"
+              autoComplete="organization-title"
+            />
           </div>
         </>
       ) : (
         <div>
-          <label className="label" htmlFor={`${kind}-name`}>{t.forms.name} *</label>
+          <label className="label" htmlFor={`${kind}-name`}>
+            {t.forms.name} *
+          </label>
           <input id={`${kind}-name`} name="name" required className="input" autoComplete="name" />
         </div>
       )}
 
       <div>
-        <label className="label" htmlFor={`${kind}-email`}>{t.forms.email} *</label>
-        <input id={`${kind}-email`} name="email" type="email" required className="input" autoComplete="email" />
+        <label className="label" htmlFor={`${kind}-email`}>
+          {t.forms.email} *
+        </label>
+        <input
+          id={`${kind}-email`}
+          name="email"
+          type="email"
+          required
+          className="input"
+          autoComplete="email"
+        />
       </div>
 
       {kind === "waitlist" ? (
         <>
           <div>
-            <label className="label" htmlFor={`${kind}-whatsapp`}>{t.forms.whatsapp}</label>
-            <input id={`${kind}-whatsapp`} name="whatsapp" type="tel" className="input" autoComplete="tel" />
+            <label className="label" htmlFor={`${kind}-whatsapp`}>
+              {t.forms.whatsapp}
+            </label>
+            <input
+              id={`${kind}-whatsapp`}
+              name="whatsapp"
+              type="tel"
+              className="input"
+              autoComplete="tel"
+            />
           </div>
           <div>
-            <label className="label" htmlFor={`${kind}-model`}>{t.forms.model}</label>
+            <label className="label" htmlFor={`${kind}-model`}>
+              {t.forms.model}
+            </label>
             <input id={`${kind}-model`} name="model" className="input" autoComplete="off" />
           </div>
         </>
       ) : (
         <>
           <div>
-            <label className="label" htmlFor={`${kind}-phone`}>{t.forms.phone} *</label>
-            <input id={`${kind}-phone`} name="phone" type="tel" required className="input" autoComplete="tel" />
+            <label className="label" htmlFor={`${kind}-phone`}>
+              {t.forms.phone} *
+            </label>
+            <input
+              id={`${kind}-phone`}
+              name="phone"
+              type="tel"
+              required
+              className="input"
+              autoComplete="tel"
+            />
           </div>
           <div>
-            <label className="label" htmlFor={`${kind}-quantity`}>{t.forms.quantity}</label>
-            <input id={`${kind}-quantity`} name="quantity" type="number" min={1} className="input" />
+            <label className="label" htmlFor={`${kind}-quantity`}>
+              {t.forms.quantity}
+            </label>
+            <input
+              id={`${kind}-quantity`}
+              name="quantity"
+              type="number"
+              min={1}
+              className="input"
+            />
           </div>
           <div>
-            <label className="label" htmlFor={`${kind}-deviceType`}>{t.forms.deviceType}</label>
-            <input id={`${kind}-deviceType`} name="deviceType" className="input" placeholder="Ex.: celulares corporativos, frota de vendas" />
+            <label className="label" htmlFor={`${kind}-deviceType`}>
+              {t.forms.deviceType}
+            </label>
+            <input
+              id={`${kind}-deviceType`}
+              name="deviceType"
+              className="input"
+              placeholder="Ex.: celulares corporativos, frota de vendas"
+            />
           </div>
           <div>
-            <label className="label" htmlFor={`${kind}-notes`}>{t.forms.notes}</label>
+            <label className="label" htmlFor={`${kind}-notes`}>
+              {t.forms.notes}
+            </label>
             <textarea id={`${kind}-notes`} name="notes" rows={3} className="input" />
           </div>
         </>
@@ -120,12 +187,24 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
       </div>
 
       <label className="flex items-start gap-2 text-sm">
-        <input name="consentGiven" type="checkbox" required className="mt-1 h-4 w-4 accent-[#2F7D63]" />
-        <span>{t.forms.consent} *</span>
+        <input
+          name="consentGiven"
+          type="checkbox"
+          required
+          className="mt-1 h-4 w-4 accent-[#2F7D63]"
+        />
+        <span>
+          {t.forms.consent} *{" "}
+          <a href="/privacidade" className="underline underline-offset-2">
+            Leia a política de privacidade.
+          </a>
+        </span>
       </label>
 
       {status === "error" && (
-        <p role="alert" className="text-sm font-semibold text-red-700">{message}</p>
+        <p role="alert" className="text-sm font-semibold text-red-700">
+          {message}
+        </p>
       )}
       <button type="submit" disabled={status === "sending"} className="btn-primary">
         {status === "sending" ? t.forms.sending : t.forms.submit}
