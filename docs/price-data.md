@@ -54,22 +54,37 @@ prazo na vitrine além do que o produto realmente faz.
 
 ## Como substituir a base de exemplo pela base real
 
-> **Atualizado (Fase 3.2):** o fluxo vigente é o de versões — importar CSV
-> como `DRAFT`, revisar e publicar com revisor registrado na aba
-> "Piloto (Fase 3)" do admin, e só então ativar a versão. A flag é
-> **derivada** (publicada + revisada); `PRICE_DATA_VERIFIED=true` sozinha
-> nunca verifica nada. Detalhes: `docs/pilot/price-data-guide.md` e ADR 0008.
+> **Fluxos reconciliados (PR #4 + Fase 3.2):** há dois caminhos de entrada,
+> ambos com proveniência e revisão humana — (a) coleta por registro via
+> `pnpm prices:import` (engine, gera `data/prices.json`) e (b) versões de
+> tabela no admin (CSV → DRAFT → revisão → PUBLISHED). A verificação exige
+> as condições acumuladas em `isPricesVerified` (env =true + versão ativa
+> publicada/revisada + base verified/source real + proveniência aprovada
+> quando existir). Detalhes: `docs/pilot/price-data-guide.md`, ADR 0008 e
+> ADR 0010.
 
-1. Substitua `data/prices.sample.json` por uma base verificada, com
-   `"source"` indicando a origem real e `"verified": true`.
-2. Revise `data/pricing-config.sample.json` (ou crie uma nova versão em
-   `pricing_configs` no banco, marcando-a como ativa).
-3. Publique a versão da tabela com revisor registrado e remova o
-   kill-switch `PRICE_DATA_VERIFIED=false` do ambiente (a flag passa a derivar).
-4. Rode os testes do motor (`pnpm test`) — a soma da cascata e a
-   monotonicidade (estado pior nunca aumenta o preço) devem continuar passando.
-5. Faça a troca em PR com revisão: a troca de base de preços é uma decisão de
-   produto, não um detalhe de deploy.
+**Caminho A — coleta com proveniência por registro (engine):**
+
+1. Preencha o template `data/prices-collection.template.csv`: uma linha
+   por modelo/capacidade/grade (G1 a G5), com `source`, `collected_at`,
+   `collected_by`, `review_status` (`draft` → `in_review` → `approved`) e
+   `reviewed_by` (obrigatório para aprovar).
+2. Rode `pnpm prices:import coleta.csv`. O importador **rejeita** registro
+   sem fonte/data/coletor, fonte `sample`, data futura, duplicidade, grade
+   faltando e preço não monotônico. Se recusar, nenhum arquivo é gerado.
+3. O resultado é `data/prices.json` com `provenance` por registro;
+   `verified: true` só nasce se **todos** estiverem aprovados e revisados.
+   Registre essa coleta como versão no registro de versões (aba Piloto) e
+   publique com revisor antes de ativar.
+
+**Caminho B — versões de tabela no admin:** importar CSV como `DRAFT`,
+revisar outliers/lacunas e publicar com revisor registrado (ver guia do
+piloto). Publicar não ativa sozinho: a troca da versão ativa é ato humano
+separado.
+
+Em ambos: defina `PRICE_DATA_VERIFIED=true` só com a base publicada e
+revisada; rode `pnpm test`; faça a troca em PR com revisão. Checklist de
+prontidão: `docs/dados-reais-janeiro.md`.
 
 ## O que não fazer
 

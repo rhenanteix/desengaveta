@@ -30,6 +30,11 @@ const CONSENT_TEXT =
   "Autorizo o contato da Desengaveta sobre este cadastro, conforme a política de privacidade.";
 const CONSENT_VERSION = "v0.1";
 
+function must<T>(value: T | undefined, label: string): T {
+  if (value === undefined) throw new Error(`Seed: ${label} não criado.`);
+  return value;
+}
+
 async function main(): Promise<void> {
   const client = new Client({ connectionString: url });
   await client.connect();
@@ -46,11 +51,13 @@ async function main(): Promise<void> {
       // organizations não tem constraint única em name: verificar antes de
       // inserir, para o seed continuar idempotente.
       const found = await db.select().from(organizations).where(eq(organizations.name, row.name));
-      const org = found[0] ?? (await db.insert(organizations).values(row).returning())[0];
+      const org = must(found[0] ?? (await db.insert(organizations).values(row).returning())[0], "organização");
       orgs.push(org);
     }
-    const [platform, company, partner, buyer] = orgs;
-    if (!platform || !company || !partner || !buyer) throw new Error("seed: organizações demo incompletas");
+    const platform = must(orgs[0], "platform");
+    const company = must(orgs[1], "company");
+    const partner = must(orgs[2], "partner");
+    const buyer = must(orgs[3], "buyer");
 
     const userRows = [
       { email: "admin@desengaveta.exemplo", name: "Admin Demo" },
@@ -62,18 +69,14 @@ async function main(): Promise<void> {
     for (const row of userRows) {
       // users não tem constraint única em email: verificar antes de inserir.
       const found = await db.select().from(users).where(eq(users.email, row.email));
-      const u = found[0] ?? (await db.insert(users).values(row).returning())[0];
+      const u = must(found[0] ?? (await db.insert(users).values(row).returning())[0], "usuário");
       usersCreated.push(u);
     }
     const roles = ["admin", "owner", "inspector", "member"] as const;
     for (let i = 0; i < 4; i += 1) {
-      const seedUser = usersCreated[i];
-      const seedOrg = orgs[i];
-      const seedRole = roles[i];
-      if (!seedUser || !seedOrg || !seedRole) throw new Error("seed: usuário/org demo incompleto");
       await db
         .insert(memberships)
-        .values({ userId: seedUser.id, orgId: seedOrg.id, role: seedRole })
+        .values({ userId: must(usersCreated[i], "usuário").id, orgId: must(orgs[i], "organização").id, role: must(roles[i], "papel") })
         .onConflictDoNothing();
     }
 
@@ -81,17 +84,19 @@ async function main(): Promise<void> {
     const existingLot = await db.select().from(lots).where(eq(lots.title, "Lote demo — frota 2026"));
     let lot = existingLot[0];
     if (!lot) {
-      [lot] = await db
-        .insert(lots)
-        .values({ orgId: company.id, partnerOrgId: partner.id, buyerOrgId: buyer.id, title: "Lote demo — frota 2026", status: "DRAFT" })
-        .returning();
-      if (!lot) throw new Error("seed: lote demo não criado");
-      const seedActor = usersCreated[1];
-      if (!seedActor) throw new Error("seed: usuário demo incompleto");
+      lot = must(
+        (
+          await db
+            .insert(lots)
+            .values({ orgId: company.id, partnerOrgId: partner.id, buyerOrgId: buyer.id, title: "Lote demo — frota 2026", status: "DRAFT" })
+            .returning()
+        )[0],
+        "lote",
+      );
       await db.insert(events).values({
         entityType: "lot",
         entityId: lot.id,
-        actorId: seedActor.id,
+        actorId: must(usersCreated[1], "usuário empresa").id,
         actorRole: "owner",
         orgId: company.id,
         fromState: null,
@@ -110,11 +115,15 @@ async function main(): Promise<void> {
       const existing = await db.select().from(devices).where(eq(devices.imei, d.imei));
       let device = existing[0];
       if (!device) {
-        [device] = await db
-          .insert(devices)
-          .values({ lotId: lot.id, orgId: company.id, imei: d.imei, brand: d.brand, model: d.model, storageGb: d.storageGb })
-          .returning();
-        if (!device) throw new Error("seed: aparelho demo não criado");
+        device = must(
+          (
+            await db
+              .insert(devices)
+              .values({ lotId: lot.id, orgId: company.id, imei: d.imei, brand: d.brand, model: d.model, storageGb: d.storageGb })
+              .returning()
+          )[0],
+          "aparelho",
+        );
         await db.insert(deviceDeclarations).values({
           deviceId: device.id,
           orgId: company.id,

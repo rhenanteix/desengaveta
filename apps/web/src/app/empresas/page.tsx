@@ -18,10 +18,11 @@ export default function EmpresasPage() {
         <div className="min-w-[240px] flex-1">
           <h1 className="text-3xl font-bold">Para empresas — lotes e frotas</h1>
           <p className="mt-2 text-stone-600 dark:text-stone-300">
-            Troca de frota, aparelhos de ex-funcionários ou estoque parado:
-            envie um lote, acompanhe a pré-avaliação e a vistoria e receba um
-            certificado de apagamento de dados por aparelho. Sem promessas de
-            preço: você vê a conta antes de decidir.
+            Troca de frota, aparelhos de ex-funcionários ou aparelhos parados na empresa: envie um
+            lote, acompanhe a pré-avaliação e a vistoria e receba um certificado de apagamento de
+            dados por aparelho. Quem compra são as empresas compradoras parceiras — nós avaliamos,
+            precificamos com padrão aberto e organizamos as ofertas. Sem promessas de preço: você vê
+            a conta antes de decidir.
           </p>
           <ul className="mt-4 list-disc pl-5 text-sm text-stone-600 dark:text-stone-300">
             <li>Pré-avaliação por aparelho, com faixa e cascata de custos.</li>

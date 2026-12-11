@@ -1,4 +1,4 @@
-// POST /api/leads — lista de espera (consumidor) e interesse B2B.
+// POST /api/leads — contato, newsletter, lista de espera e interesse B2B.
 // Consentimento LGPD obrigatório e registrado; honeypot anti-bot;
 // rate limit por IP; validação com Zod.
 import { z } from "zod";
@@ -16,7 +16,8 @@ const consentSchema = z.object({
 
 const leadSchema = z
   .object({
-    kind: z.enum(["waitlist", "b2b"]),
+    kind: z.enum(["waitlist", "b2b", "contact", "newsletter"]),
+    audience: z.enum(["person", "company", "buyer", "partner"]).optional(),
     name: z.string().min(1).max(120).optional(),
     company: z.string().min(1).max(120).optional(),
     role: z.string().max(120).optional(),
@@ -31,9 +32,18 @@ const leadSchema = z
     // Honeypot: se preenchido, é bot — descarta silenciosamente.
     website: z.string().optional(),
   })
-  .refine((v) => (v.kind === "waitlist" ? !!v.name : !!v.company), {
-    message: "Nome (lista de espera) ou empresa (B2B) é obrigatório.",
-  });
+  .refine(
+    (v) =>
+      v.kind === "b2b"
+        ? !!v.company
+        : v.kind === "newsletter"
+          ? true
+          : !!v.name,
+    {
+      message:
+        "Nome (contato/lista de espera) ou empresa (B2B) é obrigatório.",
+    },
+  );
 
 export async function POST(req: Request) {
   const limited = rateLimitGuard(req, 20);

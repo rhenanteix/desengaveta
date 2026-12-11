@@ -5,6 +5,8 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   assignLotToRound,
   assignPartner,
+  createLead,
+  listLeads,
   canAccessLot,
   createLot,
   createOrg,
@@ -162,5 +164,41 @@ describe("rodadas do piloto e congelamento de versões (Fase 3.3)", () => {
       { pilotRoundId: demoRound.id, isSynthetic: true },
     );
     expect(lot.isSynthetic).toBe(true);
+  });
+});
+
+describe("leads da landing (contato e newsletter)", () => {
+  beforeEach(() => {
+    resetStore();
+  });
+
+  const consent = {
+    text: "Concordo com o uso dos meus dados para contato sobre o Desengaveta.",
+    version: "2026-12-11-v1",
+    at: new Date().toISOString(),
+  };
+
+  it("grava contato com audiência e mensagem, visível na listagem do admin", () => {
+    const lead = createLead({
+      kind: "contact",
+      audience: "company",
+      name: "Gestora Teste",
+      email: "gestora@exemplo.com.br",
+      notes: "Temos 80 celulares parados.",
+      consent,
+    });
+    const listed = listLeads().find((l) => l.id === lead.id);
+    expect(listed?.kind).toBe("contact");
+    expect(listed?.audience).toBe("company");
+    expect(listed?.consent.version).toBe("2026-12-11-v1");
+  });
+
+  it("grava newsletter só com e-mail e consentimento", () => {
+    const lead = createLead({
+      kind: "newsletter",
+      email: "curiosa@exemplo.com.br",
+      consent,
+    });
+    expect(listLeads().some((l) => l.id === lead.id && l.kind === "newsletter")).toBe(true);
   });
 });

@@ -10,6 +10,8 @@ export const pt = {
   nav: {
     home: "Início",
     simulator: "Simulador",
+    products: "Produtos",
+    contact: "Falar com a gente",
     howItWorks: "Como funciona",
     business: "Para empresas",
     openSource: "Código aberto",
@@ -24,30 +26,180 @@ export const pt = {
     toggleTheme: "Alternar tema claro/escuro",
   },
   hero: {
-    badge: "Padrão aberto de grading • Cotação transparente",
-    title: "Tem celular parado na gaveta? Desengaveta.",
+    badge: "Para você e para a sua empresa • Padrão aberto",
+    title: "Celular parado na gaveta? Ele vale mais do que você imagina.",
     subtitle:
-      "Descubra quanto o seu aparelho pode valer, venda com uma cotação transparente e dê uma segunda vida a ele. Sem promessas de preço: você vê a conta antes de decidir.",
-    ctaSimulator: "Simular minha cotação",
+      "A gente não compra o seu celular. A gente precifica com padrão aberto, coloca compradores para disputar, organiza vistoria, laudo e certificado — e você, pessoa ou empresa, escolhe a melhor oferta vendo a conta inteira. Sem atravessador, sem preço misterioso.",
+    ctaSimulator: "Simular um aparelho",
     ctaWaitlist: "Entrar na lista de espera",
-    ctaBusiness: "Sou uma empresa",
+    ctaBusiness: "Quero avaliar meu lote",
+    ctaContact: "Falar com a gente",
+    ctaHow: "Ver como funciona",
     sampleNotice:
-      "Valores de exemplo: a base de preços usada nesta demonstração ainda não foi verificada.",
+      "Valores de exemplo: a base de preços desta demonstração ainda não foi verificada. Nenhum preço aqui é promessa.",
+    trust: [
+      "Não compramos nem vendemos — avaliamos",
+      "Referência de preço explicada",
+      "Ofertas reais de compradores",
+      "Laudo e certificado verificável",
+    ],
+  },
+  demo: {
+    badge: "Demonstração — dados sintéticos",
+    title: "Lote de exemplo · 48 aparelhos",
+    subtitle: "Como a sua empresa enxerga a disputa pelo lote",
+    referenceLabel: "Nossa referência (faixa estimada)",
+    referenceValue: "R$ 31,2 mil – R$ 34,8 mil",
+    offersTitle: "Ofertas dos compradores",
+    reliability: "mantém o preço após a vistoria",
+    paymentTerm: "pagamento em",
+    note: "Compradores e valores fictícios, só para mostrar o formato. Ofertas reais nascem da vistoria e da disputa pelo seu lote.",
+    offers: [
+      { buyer: "Comprador A", value: "R$ 33.900", reliability: "94%", term: "2 dias úteis" },
+      { buyer: "Comprador B", value: "R$ 34.600", reliability: "81%", term: "5 dias úteis" },
+      { buyer: "Comprador C", value: "R$ 32.700", reliability: "97%", term: "3 dias úteis" },
+    ],
+  },
+
+  marquee: [
+    "Preço explicado, linha a linha",
+    "Padrão aberto de avaliação",
+    "Compradores disputando o seu lote",
+    "Laudo e certificado verificável",
+    "Sem atravessador",
+    "Código aberto",
+  ],
+  inTenSeconds: {
+    title: "O que fazemos, em 10 segundos",
+    subtitle:
+      "Tem celular parado aí? A gente descobre quanto ele vale, traz quem quer comprar e cuida da papelada. Você só escolhe.",
+    items: [
+      {
+        title: "Para você",
+        tone: "Do seu jeito, sem pressa",
+        text: "Aquele celular na gaveta pode virar dinheiro ou uma segunda vida com outra pessoa. Você vê quanto vale, compara ofertas e decide sem ninguém te empurrando preço baixo.",
+      },
+      {
+        title: "Para a sua empresa",
+        tone: "Com processo e comprovação",
+        text: "Frota trocada e dezenas de aparelhos parados? Avaliamos o lote, organizamos a disputa entre compradores e entregamos laudo, acerto e certificado de apagamento para a auditoria.",
+      },
+      {
+        title: "Para quem compra e vistoria",
+        tone: "Demanda qualificada",
+        text: "Compradores recebem lotes inventariados e graduados pelo mesmo padrão. Parceiros técnicos fazem a vistoria com checklist claro e emitem o laudo na plataforma.",
+      },
+    ],
+  },
+  products: {
+    title: "Nossos produtos, sem complicação",
+    subtitle:
+      "Cinco peças que trabalham juntas. Você usa só o que precisa — a gente conecta o resto.",
+    items: [
+      {
+        name: "Desengaveta",
+        tag: "Para pessoas e empresas",
+        text: "A porta de entrada: você conta o que tem parado, a gente precifica e traz ofertas. Vender sem atravessador e sem aceitar o primeiro preço que aparece.",
+      },
+      {
+        name: "Aferi Lotes",
+        tag: "Para frotas de empresas",
+        text: "Importação do lote por planilha, pré-avaliação por aparelho, coleta registrada, proposta final itemizada e acerto. O fluxo completo da frota, num lugar só.",
+      },
+      {
+        name: "Aferi Spec",
+        tag: "Padrão aberto",
+        text: "A régua comum de avaliação: grades G1 a G5 com critérios objetivos por área do aparelho. Pública, versionada e auditável por qualquer pessoa.",
+      },
+      {
+        name: "Comparador de ofertas",
+        tag: "Escolha com confiança",
+        text: "Nossa referência de preço ao lado das ofertas dos compradores — com a confiabilidade de cada um: quanto costuma manter do preço depois da vistoria e em quanto tempo paga.",
+      },
+      {
+        name: "Laudo e certificado",
+        tag: "Prova que fica",
+        text: "Vistoria técnica com fotos e laudo padronizado, mais o certificado de apagamento e destinação com código verificável publicamente. Para você e para a auditoria.",
+      },
+    ],
+  },
+  flow: {
+    title: "Como o seu lote vira oferta",
+    subtitle:
+      "Aperte o play mental: em seis passos o aparelho sai da gaveta e vira proposta na sua mão. Toque em cada passo para explorar.",
+    demoNote: "Fluxo ilustrativo do processo — valores e compradores de demonstração.",
+    steps: [
+      {
+        title: "Você envia o lote",
+        text: "Planilha da frota ou os dados do aparelho. Modelo, capacidade e estado declarado, sem burocracia.",
+      },
+      {
+        title: "A gente precifica",
+        text: "Nossa referência de preço com a cascata de custos aberta: revenda, logística, reparo, garantia, impostos e margem.",
+      },
+      {
+        title: "Compradores ofertam",
+        text: "Quem compra disputa pelo mesmo lote graduado pelo mesmo padrão. Você vê oferta, prazo e confiabilidade lado a lado.",
+      },
+      {
+        title: "Vistoria e laudo",
+        text: "Parceiro técnico confere aparelho por aparelho, com fotos e checklist. Igual ou melhor que o declarado, o preço não cai.",
+      },
+      {
+        title: "Você escolhe",
+        text: "Proposta final itemizada por aparelho. Aceita tudo, aceita parte ou recusa — a decisão é sua, com a conta na mesa.",
+      },
+      {
+        title: "Certificado e acerto",
+        text: "Dados apagados, destinação registrada e certificado verificável. O acerto fecha o ciclo, tudo com histórico.",
+      },
+    ],
+  },
+  contact: {
+    title: "Vamos conversar?",
+    subtitle:
+      "Conta pra gente o que você tem parado aí — um celular, uma frota inteira ou só curiosidade. Respondemos como pessoas, sem robô de vendas.",
+    newsletterTitle: "Fique por dentro, sem spam",
+    newsletterText:
+      "Um e-mail de vez em quando com novidades do produto, do padrão aberto e dos bastidores. Nada de promoção toda semana, prometido.",
+  },
+  audiences: {
+    title: "Quem ganha com a plataforma",
+    items: [
+      {
+        title: "Empresas com frota",
+        text: "Transformam aparelho parado em receita, sem vender para um único atravessador e com certificado de apagamento para a auditoria.",
+        cta: "Avaliar meu lote",
+        href: "#interesse-b2b",
+      },
+      {
+        title: "Compradores e recondicionadores",
+        text: "Recebem lotes já inventariados e graduados pelo mesmo padrão, com laudo. Menos custo para captar, menos surpresa na vistoria.",
+        cta: "Quero comprar lotes",
+        href: "#interesse-b2b",
+      },
+      {
+        title: "Parceiros técnicos",
+        text: "Fazem a vistoria com checklist padronizado, emitem laudo no formato da plataforma e recebem demanda recorrente.",
+        cta: "Quero ser parceiro",
+        href: "#interesse-b2b",
+      },
+    ],
   },
   howItWorks: {
     title: "Como funciona",
     steps: [
       {
-        title: "1. Descreva o aparelho",
-        text: "Marca, modelo, capacidade e o estado de cada parte do celular. O questionário segue o padrão aberto de grading.",
+        title: "1. Envie o lote",
+        text: "Importe a planilha da frota. Cada aparelho entra com modelo, capacidade e estado declarado, no padrão aberto de grading (G1 a G5).",
       },
       {
-        title: "2. Veja a cotação transparente",
-        text: "Você recebe uma faixa de preço e a cascata completa de custos: revenda esperada, logística, reparo, garantia, impostos e margem.",
+        title: "2. Veja referência e ofertas",
+        text: "Você recebe nossa faixa de referência com a cascata de custos e as ofertas dos compradores para o mesmo lote graduado — com a confiabilidade de cada um.",
       },
       {
-        title: "3. Decida com calma",
-        text: "Se o aparelho chegar como descrito, o preço não muda. A decisão final é sempre sua — e a vistoria gera um laudo que você pode conferir.",
+        title: "3. Vistoria, laudo e certificado",
+        text: "Parceiro técnico vistoria e emite laudo. Igual ou melhor que o declarado, o preço não cai. Você aceita, recebe o acerto e o certificado de apagamento.",
       },
     ],
   },
@@ -83,7 +235,7 @@ export const pt = {
       "Certificado de apagamento de dados com verificação pública",
       "Coleta e pagamento registrados passo a passo",
     ],
-    cta: "Quero vender um lote",
+    cta: "Quero avaliar meu lote",
     note: "A coleta e o pagamento são feitos manualmente e registrados na plataforma nesta versão.",
   },
   openSource: {
@@ -114,8 +266,12 @@ export const pt = {
         a: "É uma escala de 5 grades (G1 a G5) com critérios objetivos por área do aparelho — tela, carcaça, câmeras, bateria, funcionalidades e mais — publicada em documentação aberta para qualquer pessoa auditar ou propor mudanças.",
       },
       {
-        q: "Vocês compram qualquer celular?",
-        a: "A plataforma trabalha com os modelos presentes na tabela de preços. Modelos fora da tabela aparecem como alerta na pré-avaliação do lote.",
+        q: "Vocês compram o meu lote?",
+        a: "Não. Nós não compramos celulares: precificamos com padrão aberto, organizamos as ofertas dos compradores e ajudamos você a escolher. Quem compra é o comprador que você aceitar.",
+      },
+      {
+        q: "Quais modelos entram?",
+        a: "Os modelos presentes na tabela de preços. Modelos fora da tabela aparecem como alerta na pré-avaliação do lote, para ninguém precificar no escuro.",
       },
     ],
   },
@@ -128,9 +284,24 @@ export const pt = {
     legal: "Modelo de texto — requer revisão jurídica.",
   },
   forms: {
+    contactTitle: "Fale com a gente",
+    contactText: "Pessoa ou empresa: conte o que você precisa e retornamos com os próximos passos.",
+    newsletterTitle: "Newsletter Desengaveta",
+    newsletterText: "Novidades do produto e do padrão aberto, de vez em quando. Sem spam.",
+    audience: "Eu sou",
+    audiencePerson: "Uma pessoa com celular parado",
+    audienceCompany: "Uma empresa com frota/lote",
+    audienceBuyer: "Comprador / recondicionador",
+    audiencePartner: "Parceiro técnico (vistoria)",
+    message: "Sua mensagem",
+    messagePlaceholder: "Ex.: temos 80 celulares parados depois da troca de frota…",
+    contactSubmit: "Enviar mensagem",
+    newsletterSubmit: "Quero receber",
+    contactSuccess: "Mensagem recebida. Que bom falar com você!",
+    newsletterSuccess: "Pronto, você entrou. Bem-vindo(a) à gaveta!",
     waitlistTitle: "Lista de espera",
     waitlistText:
-      "Deixe seu contato e avisaremos quando a venda para consumidores estiver disponível na sua região.",
+      "Deixe seu contato e avisaremos quando novas rodadas de avaliação e ofertas estiverem disponíveis na sua região.",
     b2bTitle: "Vamos conhecer sua operação",
     b2bText:
       "Conte sobre sua empresa, os aparelhos e o que você procura: recompra, revenda, vistoria ou destinação de frotas.",
@@ -146,6 +317,8 @@ export const pt = {
     notes: "Observações",
     consent:
       "Concordo com o uso dos meus dados para contato sobre o Desengaveta, conforme a política de privacidade.",
+    consentNewsletter:
+      "Concordo em receber a newsletter do Desengaveta por e-mail, conforme a política de privacidade. Posso pedir a exclusão a qualquer momento.",
     consentRequired: "O consentimento é obrigatório para enviar o formulário.",
     submit: "Enviar",
     sending: "Enviando…",

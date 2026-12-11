@@ -3,7 +3,7 @@
 -- devem vir de migrations Drizzle (`pnpm --filter @desengaveta/db generate`).
 -- Licença do código: Apache-2.0.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- gen_random_uuid() é nativo do Postgres 13+; sem extensão pgcrypto.
 
 CREATE TYPE org_type AS ENUM ('company', 'partner', 'buyer', 'platform');
 CREATE TYPE membership_role AS ENUM ('owner', 'admin', 'member', 'inspector', 'viewer');

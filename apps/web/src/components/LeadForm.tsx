@@ -1,5 +1,7 @@
-// Formulários de leads (lista de espera e interesse B2B) com consentimento
-// LGPD obrigatório registrado, honeypot anti-bot e validação no servidor.
+// Formulários de leads da landing (contato, newsletter, lista de espera
+// e interesse B2B) com consentimento LGPD obrigatório registrado,
+// honeypot anti-bot e validação no servidor. Sem login nem cadastro:
+// o caminho de entrada é conversar com a gente.
 "use client";
 
 import { useState } from "react";
@@ -7,9 +9,13 @@ import { t } from "@/lib/i18n";
 
 const CONSENT_TEXT =
   "Concordo com o uso dos meus dados para contato sobre o Desengaveta, conforme a política de privacidade.";
+const NEWSLETTER_CONSENT_TEXT =
+  "Concordo em receber a newsletter do Desengaveta por e-mail e com o uso do meu e-mail para esse envio, conforme a política de privacidade. Posso pedir a exclusão a qualquer momento.";
 const CONSENT_VERSION = "2026-12-11-v1";
 
-export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
+export type LeadFormKind = "waitlist" | "b2b" | "contact" | "newsletter";
+
+export default function LeadForm({ kind }: { kind: LeadFormKind }) {
   const [status, setStatus] = useState<"idle" | "sending" | "ok" | "error">("idle");
   const [message, setMessage] = useState("");
 
@@ -21,7 +27,7 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
     const payload: Record<string, unknown> = { kind };
     for (const [key, value] of form.entries()) payload[key] = value;
     payload.consent = {
-      text: CONSENT_TEXT,
+      text: kind === "newsletter" ? NEWSLETTER_CONSENT_TEXT : CONSENT_TEXT,
       version: CONSENT_VERSION,
       at: new Date().toISOString(),
     };
@@ -46,7 +52,13 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
   if (status === "ok") {
     return (
       <div className="card" role="status">
-        <p className="font-semibold text-mint-dark">{t.forms.success}</p>
+        <p className="font-semibold text-mint-dark">
+          {kind === "contact"
+            ? t.forms.contactSuccess
+            : kind === "newsletter"
+              ? t.forms.newsletterSuccess
+              : t.forms.success}
+        </p>
         <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">
           Seus dados ficam guardados apenas para este contato e podem ser excluídos a seu pedido.
         </p>
@@ -57,13 +69,25 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
   return (
     <form onSubmit={onSubmit} className="card flex flex-col gap-4">
       <h3 className="text-lg font-bold">
-        {kind === "waitlist" ? t.forms.waitlistTitle : t.forms.b2bTitle}
+        {kind === "waitlist"
+          ? t.forms.waitlistTitle
+          : kind === "b2b"
+            ? t.forms.b2bTitle
+            : kind === "contact"
+              ? t.forms.contactTitle
+              : t.forms.newsletterTitle}
       </h3>
       <p className="text-sm text-stone-600 dark:text-stone-300">
-        {kind === "waitlist" ? t.forms.waitlistText : t.forms.b2bText}
+        {kind === "waitlist"
+          ? t.forms.waitlistText
+          : kind === "b2b"
+            ? t.forms.b2bText
+            : kind === "contact"
+              ? t.forms.contactText
+              : t.forms.newsletterText}
       </p>
 
-      {kind === "b2b" ? (
+      {kind === "newsletter" ? null : kind === "b2b" ? (
         <>
           <div>
             <label className="label" htmlFor={`${kind}-company`}>
@@ -112,7 +136,27 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
         />
       </div>
 
-      {kind === "waitlist" ? (
+      {kind === "contact" ? (
+        <>
+          <div>
+            <label className="label" htmlFor={`${kind}-audience`}>{t.forms.audience}</label>
+            <select id={`${kind}-audience`} name="audience" className="input" defaultValue="person">
+              <option value="person">{t.forms.audiencePerson}</option>
+              <option value="company">{t.forms.audienceCompany}</option>
+              <option value="buyer">{t.forms.audienceBuyer}</option>
+              <option value="partner">{t.forms.audiencePartner}</option>
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor={`${kind}-whatsapp`}>{t.forms.whatsapp}</label>
+            <input id={`${kind}-whatsapp`} name="whatsapp" type="tel" className="input" autoComplete="tel" />
+          </div>
+          <div>
+            <label className="label" htmlFor={`${kind}-notes`}>{t.forms.message}</label>
+            <textarea id={`${kind}-notes`} name="notes" rows={4} className="input" placeholder={t.forms.messagePlaceholder} />
+          </div>
+        </>
+      ) : kind === "waitlist" ? (
         <>
           <div>
             <label className="label" htmlFor={`${kind}-whatsapp`}>
@@ -133,7 +177,7 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
             <input id={`${kind}-model`} name="model" className="input" autoComplete="off" />
           </div>
         </>
-      ) : (
+      ) : kind === "newsletter" ? null : (
         <>
           <div>
             <label className="label" htmlFor={`${kind}-phone`}>
@@ -187,14 +231,9 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
       </div>
 
       <label className="flex items-start gap-2 text-sm">
-        <input
-          name="consentGiven"
-          type="checkbox"
-          required
-          className="mt-1 h-4 w-4 accent-[#2F7D63]"
-        />
+        <input name="consentGiven" type="checkbox" required className="mt-1 h-4 w-4 accent-[#2F7D63]" />
         <span>
-          {t.forms.consent} *{" "}
+          {kind === "newsletter" ? t.forms.consentNewsletter : t.forms.consent} *{" "}
           <a href="/privacidade" className="underline underline-offset-2">
             Leia a política de privacidade.
           </a>
@@ -207,7 +246,13 @@ export default function LeadForm({ kind }: { kind: "waitlist" | "b2b" }) {
         </p>
       )}
       <button type="submit" disabled={status === "sending"} className="btn-primary">
-        {status === "sending" ? t.forms.sending : t.forms.submit}
+        {status === "sending"
+          ? t.forms.sending
+          : kind === "contact"
+            ? t.forms.contactSubmit
+            : kind === "newsletter"
+              ? t.forms.newsletterSubmit
+              : t.forms.submit}
       </button>
     </form>
   );

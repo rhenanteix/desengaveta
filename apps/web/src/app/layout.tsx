@@ -6,21 +6,21 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
   title: {
-    default: "Desengaveta — Compre, venda e troque seminovos com garantia",
+    default: "Desengaveta — Avaliamos seu celular com padrão aberto",
     template: "%s · Desengaveta",
   },
   description:
-    "Plataforma brasileira de recommerce e economia circular: compra, recondicionamento e venda de eletrônicos seminovos e usados com nota fiscal e garantia. Simule quanto vale seu aparelho e desengavete.",
+    "Não compramos nem vendemos. Avaliamos com padrão aberto (Aferi Spec G1–G5), mostramos a referência de preço explicada, as ofertas das empresas compradoras e um laudo verificável — e ajudamos você a escolher.",
   openGraph: {
-    title: "Desengaveta — Compre, venda e troque seminovos com garantia",
+    title: "Desengaveta — Não compramos nem vendemos. Avaliamos.",
     description:
-      "Seminovos recondicionados com nota fiscal e garantia. Trade-in justo e cotação transparente para o seu próximo aparelho.",
+      "Referência de preço explicada, ofertas reais das empresas parceiras, confiabilidade de cada comprador e laudo/certificado verificável. Para pessoas e empresas com aparelhos parados.",
     images: [
       {
         url: "/brand/og.jpg",
         width: 1200,
         height: 630,
-        alt: "Desengaveta — Compre, venda e troque seminovos com garantia",
+        alt: "Desengaveta — Avaliamos seu celular com padrão aberto",
       },
     ],
     locale: "pt_BR",
@@ -28,9 +28,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Desengaveta — Compre, venda e troque seminovos com garantia",
+    title: "Desengaveta — Não compramos nem vendemos. Avaliamos.",
     description:
-      "Recommerce brasileiro de seminovos recondicionados com nota fiscal, garantia e trade-in transparente.",
+      "Padrão aberto de avaliação (G1–G5), cotação transparente e ofertas das empresas compradoras lado a lado.",
     images: ["/brand/og.jpg"],
   },
   icons: { icon: "/favicon.svg" },

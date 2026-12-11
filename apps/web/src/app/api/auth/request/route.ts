@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { isDevAuth, requestMagicLink } from "@/lib/auth";
 import { err, ok, rateLimitGuard, readJsonBody } from "@/lib/api-utils";
+import { sendMagicLinkEmail } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,9 @@ export async function POST(req: Request) {
     // Não revela se o e-mail existe.
     return ok({ sent: true });
   }
-  // Em produção, o link iria por e-mail (Resend). Em dev, devolve aqui.
+  // Produção: link por e-mail (Resend). Dev/demo: devolve aqui também.
+  if (!isDevAuth()) {
+    await sendMagicLinkEmail(parsed.data.email, result.link);
+  }
   return ok({ sent: true, ...(isDevAuth() ? { devLink: result.link } : {}) });
 }

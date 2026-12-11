@@ -1,88 +1,78 @@
+// Cabeçalho da landing: navegação e contato. Sem login/cadastro aqui —
+// os portais internos existem, mas não são promovidos na landing
+// (posicionamento Marco A: avaliamos e orientamos; quem compra/vende são
+// as empresas parceiras). Ver docs/decisions/0011-posicionamento-sem-vitrine.md.
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
-
+import { useState } from "react";
+import { consumerBrand } from "@/lib/brands";
 import { instagramUrl } from "@/lib/brands";
+import { t } from "@/lib/i18n";
 
 const links = [
-  ["Vender / Trocar", "/#vender"],
-  ["Comprar seminovo", "/#comprar"],
-  ["Como funciona", "/#vitrine"],
-  ["Para empresas", "/empresas"],
+  { label: t.nav.howItWorks, href: "/#como-funciona" },
+  { label: t.nav.business, href: "/#empresas" },
+  { label: t.nav.simulator, href: "/simulador" },
+  { label: t.nav.openSource, href: "/#codigo-aberto" },
+  { label: t.nav.faq, href: "/#faq" },
 ];
 
 export default function Header() {
   const [open, setOpen] = useState(false);
-  const [dark, setDark] = useState(false);
-  const pathname = usePathname();
-  const home = pathname === "/";
-  useEffect(() => {
-    let saved: string | null = null;
+  const instaHandle = (() => {
     try {
-      saved = localStorage.getItem("dg-theme");
+      return "@" + new URL(instagramUrl).pathname.replace(/\//g, "");
     } catch {
-      /* Storage can be disabled. */
+      return "@desengaveta";
     }
-    const next =
-      !home && (saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
-    setDark(next);
-    document.documentElement.classList.toggle("dark", next);
-  }, [home]);
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("dg-theme", next ? "dark" : "light");
-    } catch {
-      /* Keep the in-session preference. */
-    }
-  }
+  })();
   return (
-    <header className="site-header">
-      <a href="#conteudo" className="skip-link">
+    <header className="sticky top-0 z-40 border-b border-honey-soft bg-cream/90 backdrop-blur dark:border-stone-700 dark:bg-stone-900/90">
+      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-mint to-honey" />
+      <a
+        href="#conteudo"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-mint-dark focus:px-4 focus:py-2 focus:text-white"
+      >
         Pular para o conteúdo
       </a>
-      <div className="header-inner">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
         <Link
           href="/"
-          aria-label="Desengaveta — início"
-          className="brand-lockup"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap text-lg font-bold text-ink dark:text-cream sm:text-xl"
           onClick={() => setOpen(false)}
         >
-          <Image src="/brand/mascot.png" alt="" width={48} height={48} />
-          <span>
-            desengaveta<span className="brand-period">.</span>
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/mascot.png"
+            alt=""
+            width={40}
+            height={40}
+            className="dg-wiggle-hover h-10 w-10 rounded-2xl object-cover object-[center_30%] ring-1 ring-honey-soft"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = "none";
+            }}
+          />
+          <span>{consumerBrand.name}</span>
+          <span className="badge hidden sm:inline-flex">{t.brand.b2b}</span>
         </Link>
-        <nav className="desktop-nav" aria-label="Navegação principal">
-          {links.map(([label, href]) => (
-            <Link key={href} href={href}>
-              {label}
+        <nav
+          aria-label="Navegação principal"
+          className="hidden items-center gap-4 whitespace-nowrap text-[13px] font-medium lg:flex xl:gap-5 xl:text-sm"
+        >
+          {links.map((link) => (
+            <Link key={link.href} href={link.href}>
+              {link.label}
             </Link>
           ))}
         </nav>
-        <div className="header-actions">
-          {!home && (
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Alternar tema claro/escuro"
-              aria-pressed={dark}
-              className="theme-toggle"
-            >
-              {dark ? "☀" : "☾"}
-            </button>
-          )}
+        <div className="flex items-center gap-2 sm:gap-3">
           <a
             href={instagramUrl}
             target="_blank"
             rel="noreferrer"
-            className="header-insta"
-            aria-label="Instagram da Desengaveta (@desengaveta)"
+            className="hidden items-center gap-1.5 text-sm font-semibold hover:text-mint-dark sm:inline-flex dark:hover:text-mint-light"
+            aria-label={`Instagram da Desengaveta (${instaHandle})`}
           >
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <rect
@@ -97,17 +87,17 @@ export default function Header() {
               <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2" />
               <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
             </svg>
-            <span className="desktop-only-label">@desengaveta</span>
+            <span className="hidden xl:inline">{instaHandle}</span>
           </a>
-          <Link href="/login" className="login-link">
-            Entrar <span aria-hidden="true">↗</span>
+          <Link
+            href="/#contato"
+            className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4"
+          >
+            {t.nav.contact}
           </Link>
-          <a href="/#interesse-b2b" className="header-cta">
-            Vamos conversar <span aria-hidden="true">↗</span>
-          </a>
           <button
             type="button"
-            className="menu-toggle"
+            className="btn-outline px-3 py-2 text-sm lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Fechar menu" : "Abrir menu"}
@@ -120,28 +110,37 @@ export default function Header() {
       {open && (
         <nav
           id="mobile-nav"
-          className="mobile-nav"
           aria-label="Navegação móvel"
+          className="mx-auto flex max-w-6xl flex-col gap-1 px-4 pb-4 lg:hidden"
           onKeyDown={(e) => {
-            if (e.key === "Escape") {
-              setOpen(false);
-              document.querySelector<HTMLButtonElement>(".menu-toggle")?.focus();
-            }
+            if (e.key === "Escape") setOpen(false);
           }}
         >
-          {links.map(([label, href]) => (
-            <Link key={href} href={href} onClick={() => setOpen(false)}>
-              {label}
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className="rounded-xl px-3 py-2 font-medium hover:bg-mint-soft dark:hover:bg-stone-800"
+              onClick={() => setOpen(false)}
+            >
+              {link.label}
             </Link>
           ))}
-          <a href="/simulador" onClick={() => setOpen(false)}>
-            Simular meu aparelho ↗
+          <a
+            href="/#contato"
+            className="rounded-xl px-3 py-2 font-medium hover:bg-mint-soft dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            {t.nav.contact}
           </a>
-          <a href={instagramUrl} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
-            Instagram @desengaveta ↗
-          </a>
-          <a href="/#interesse-b2b" onClick={() => setOpen(false)}>
-            Vamos conversar ↗
+          <a
+            href={instagramUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl px-3 py-2 font-medium hover:bg-mint-soft dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            Instagram {instaHandle} ↗
           </a>
         </nav>
       )}
