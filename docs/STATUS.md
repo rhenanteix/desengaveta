@@ -1,8 +1,35 @@
 # STATUS — Desengaveta / Aferi
 
-Atualizado: 2026-12-11 01:05 -03 (Fase 0 + Fase 2 concluídas e verificadas
-localmente: 67 testes de unidade, lint, typecheck, build, `pnpm demo` e
-e2e Playwright — 9 passaram, 1 pulado — tudo verde em 3 rodadas seguidas).
+Atualizado: 2026-12-11 (Fase 3 — **Marco A (3.1–3.3) concluído** após gate de
+entrada da Fase 2. Marco B/C aguardam confirmação do usuário.)
+
+## Gate de entrada da Fase 3 (2026-12-11, antes de qualquer mudança nova)
+
+Verde: `pnpm lint` limpo · `pnpm typecheck` (raiz) e web limpos · `pnpm test`
+**67 testes** · `pnpm demo` fluxo completo (lote CLOSED, 31 eventos) · build web ok.
+
+Problemas encontrados e **corrigidos antes** da Fase 3:
+
+1. **`pnpm db:migrate` falhava** (`Can't find meta/_journal.json`) — a pasta
+   `migrations/` tinha só o SQL 0001, sem o journal que o migrator do Drizzle
+   exige. Criado `migrations/meta/_journal.json`. Verificado ao vivo com
+   Docker (Postgres 16): migrate + seed idempotente (2 execuções) OK.
+2. **`tsc` do pacote `@desengaveta/db` com 17 erros pré-existentes**
+   (15 no `seed.ts` por `noUncheckedIndexedAccess`, 2 no `schema.ts` —
+   tipo de `proposals.items` e autorreferência em `pilot_rounds`, este último
+   já da Fase 3). Corrigidos com guardas/tipos; `tsc` do db agora limpo.
+   (O typecheck da raiz já era verde — ele não incluía o pacote db.)
+3. **e2e não executável neste ambiente:** o Playwright instalado (1.66)
+   não tem binário para macOS 13/arm64 (`playwright install chromium` falha
+   com "does not support chromium on mac13-arm64") e a 1ª tentativa ainda
+   esbarrou num dev server já rodando na porta 3000 (timeout do `webServer`).
+   Ambiental, não defeito de código identificado; o CI em Linux deve rodar
+   `pnpm test:e2e`. Nenhum teste e2e foi alterado neste marco.
+
+Confirmado como existente (não reescrito): máquinas de estados
+(`packages/workflow`), eventos append-only, RBAC multi-tenant com testes de
+isolamento, importação de lote por CSV, laudo/certificado em PDF, regra do
+preço travado, painel básico de métricas e mocks de integração.
 
 ## Resumo por fase
 
@@ -40,15 +67,31 @@ e2e Playwright — 9 passaram, 1 pulado — tudo verde em 3 rodadas seguidas).
 | Testes e2e (Playwright) | ✅ Feito | Simulador, leads e fluxo B2B completo — 9 passaram, 1 pulado (chromium + Pixel 7). O fluxo B2B roda só em chromium: usa o store em memória compartilhado e o seed o reseta, então duas instâncias em paralelo se atrapalham. |
 | Script de demonstração (`pnpm demo`) | ✅ Feito | Fluxo completo em memória, sem banco. |
 | Validação com dependências instaladas | ✅ Feito | `pnpm install`, lint, typecheck (raiz + web), 67 testes de unidade, build do web, `pnpm demo` e e2e — tudo verde em 2026-12-11. |
+| **Fase 3.1 Prontidão** | ✅ Feito (Marco A) | `.env.example` completo (APP_ENV, flags, kill-switch), `docs/deploy.md` staging/prod, `docs/security-checklist.md`, backup `pnpm ops:backup` + **restore-drill testado** (`APP_ENV=staging`, banco `*_drill`), `/api/health` + `/api/ready`, logs estruturados sem PII (`lib/log.ts` + testes), Sentry opcional via `SENTRY_DSN`, feature flags + `MAINTENANCE_MODE` (middleware 503), headers de segurança no `next.config.js`, retenção testada, `docs/pilot/lgpd-checklist.md` e guia de e-mail SPF/DKIM/DMARC. |
+| **Fase 3.2 Preços verificados** | ✅ Feito (Marco A) | Registro `data/price-table-versions.json` (DRAFT→IN_REVIEW→PUBLISHED→ARCHIVED), importação CSV validada (`lib/price-versions.ts`: catálogo, duplicados, outliers, lacunas, monotonicidade), diff entre versões, **flag derivada** (publicada + revisada; env é só kill-switch), painel de cobertura no admin (aba Piloto) e `docs/pilot/price-data-guide.md`. Banco: `price_table_versions`/`price_entries` (migration 0002, aplicada). |
+| **Fase 3.3 Rodadas** | ✅ Feito (Marco A) | Entidade `PilotRound` (store + tabela `pilot_rounds`): criar copia a config vigente e exige descrição da mudança; lotes guardam versões provisórias e **congelam no envio** (`frozenVersions`, imutável — troca de rodada pós-envio recusada, com testes). Changelog em `docs/pilot/rounds.md` e na aba Piloto do admin. Critérios do usuário: `data/pilot-criteria.json` (vazio de propósito). |
 | Deploy em produção | ⏳ Pendente | Ver `docs/deploy.md`; depende das contas abaixo. |
 
 ## Verificação (2026-12-11, máquina local)
 
-- `pnpm lint` limpo; `pnpm typecheck` (raiz) e `pnpm --filter @desengaveta/web typecheck` limpos; `pnpm --filter @desengaveta/web build` ok.
-- `pnpm test`: **67 testes, 5 arquivos** (spec 10, engine 21, workflow 17, integrations 16, web/store 3).
+- Gate Fase 3: lint limpo; typecheck raiz/web limpos; **67 testes**; demo completa;
+  build ok. Problema real achado e corrigido no gate: `db:migrate` sem
+  `meta/_journal.json` (ver topo). e2e não executável neste macOS (Playwright
+  sem binário p/ mac13-arm64) — ambiental, ver topo.
+- **Integração com Postgres real (Docker):** `pnpm db:migrate` (0001+0002) e
+  `pnpm db:seed` idempotente verificados ao vivo; `pnpm ops:restore-drill`
+  verde (dump → banco `desengaveta_drill` → restaura → 4 organizações
+  conferidas → descartado) e guarda sem staging rejeitando como esperado.
+- Marco A (após as mudanças): lint limpo · typecheck raiz/web **e pacote db**
+  limpos · `pnpm test` **83 testes, 7 arquivos** (spec 10, engine 21,
+  workflow 17, integrations 16, web/store 7, web/price-versions 9, web/log 3) ·
+  `pnpm --filter @desengaveta/web build` ok (rotas `/api/ready`,
+  `/api/admin/pilot-rounds` e `/api/admin/price-versions` no manifesto) ·
+  smoke em produção local: `/api/health` 200, `/api/ready` 200
+  (store/prices ok), rotas admin do piloto retornam 401 sem sessão.
 - `pnpm test:e2e` (chromium + mobile Pixel 7): **9 passaram, 1 pulado** (b2b mobile, intencional) — 3 rodadas seguidas verdes.
 - `pnpm demo`: fluxo completo, lote CLOSED, 31 eventos append-only.
-- **Não verificado ao vivo:** Postgres/Docker (`db:up`, migrate, seed — sem Docker nesta máquina), e-mail real (Resend), upload S3/MinIO (fotos hoje são URLs), Lighthouse (meta ≥90), CI rodando no GitHub (workflow existe, falta o push).
+- **Não verificado ao vivo:** e2e (ambiente macOS 13, ver gate), e-mail real (Resend), upload S3/MinIO (fotos hoje são URLs), Lighthouse (meta ≥90), CI rodando no GitHub (workflow existe, falta o push). As rotas admin novas foram exercitadas via testes de unidade do store/libs + smoke de guards/build; o fluxo autenticado completo da aba Piloto não foi clicado em navegador neste ambiente.
 
 ## Correções feitas na integração (para o revisor)
 
@@ -65,16 +108,19 @@ e2e Playwright — 9 passaram, 1 pulado — tudo verde em 3 rodadas seguidas).
 | Pendência | Detalhe |
 | --- | --- |
 | Arte final do mascote | Substituir o fallback SVG por `public/brand/mascot.png` (arte final). |
-| Tabela de preços reais | Substituir `data/prices.sample.json` por base verificada e definir `PRICE_DATA_VERIFIED=true` (ver `docs/price-data.md`). |
+| Tabela de preços reais | Coletar base legítima (fonte/data/responsável), importar como DRAFT e publicar com revisão (ver `docs/pilot/price-data-guide.md`). A flag passa a derivar sozinha — não basta `PRICE_DATA_VERIFIED=true`. |
+| Critérios do piloto (H1–H6) | Preencher `data/pilot-criteria.json` **antes** de ver resultados (vazio de propósito; sem limiar inventado). |
+| Ligar o web ao Postgres | O runtime ainda usa o store em memória (fallback dev/teste): zera ao reiniciar. Schema/migrations da Fase 3 prontos; a troca é pendência explícita **antes** do piloto com dados reais em produção. Idem: importação de preços persiste em `data/` (container) até usar `price_entries`. |
 | Textos jurídicos revisados | Política de privacidade e termos: modelos que **requerem revisão jurídica** antes de publicar. |
 | Domínio | Definir e apontar o domínio de produção. |
 | Contas | E-mail (Resend), armazenamento S3, banco Postgres gerenciado, registro INPI (ver `docs/launch/checklist.md`). |
 
 ## Riscos
 
-- **Preços de exemplo em produção:** se `PRICE_DATA_VERIFIED` for ligado sem
-  base real, o simulador passa a apresentar valores fictícios como reais.
-  Mitigação: o aviso é o padrão e a troca exige PR com revisão.
+- **Preços de exemplo em produção:** mitigado na Fase 3.2 — a flag é derivada
+  (versão ativa PUBLISHED + revisor humano; a variável é só kill-switch).
+  Resta o risco operacional clássico: publicar tabela sem coleta legítima.
+  Mitigação: fonte obrigatória, revisão registrada e diff entre versões.
 - **Textos jurídicos não revisados:** não publicar a política de privacidade
   como definitiva sem revisão jurídica.
 - **Dados pessoais:** IMEI e fotos são dados pessoais; a retenção e a

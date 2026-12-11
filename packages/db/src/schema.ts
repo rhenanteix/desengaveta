@@ -10,6 +10,7 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 // ---------------------------------------------------------------------------
@@ -114,6 +115,12 @@ export const lots = pgTable(
     buyerOrgId: uuid("buyer_org_id").references(() => organizations.id),
     status: lotStatusEnum("status").notNull().default("DRAFT"),
     title: text("title").notNull(),
+    /** Fase 3.3: rodada do piloto e versões congeladas no envio. */
+    pilotRoundId: uuid("pilot_round_id").references(() => pilotRounds.id),
+    specVersion: varchar("spec_version", { length: 32 }),
+    pricingConfigVersion: varchar("pricing_config_version", { length: 64 }),
+    priceTableVersionId: uuid("price_table_version_id").references(() => priceTableVersions.id),
+    isSynthetic: boolean("is_synthetic").notNull().default(false),
     sealNumber: varchar("seal_number", { length: 64 }),
     collectionScheduledAt: timestamp("collection_scheduled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -244,7 +251,7 @@ export const proposals = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     status: varchar("status", { length: 32 }).notNull().default("DRAFT"),
-    items: jsonb("items").$type<Record<string, unknown>>().notNull().default([]),
+    items: jsonb("items").$type<Record<string, unknown>[]>().notNull().default([]),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -389,4 +396,102 @@ export const pricingConfigs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("pricing_configs_version_unique").on(t.version)],
+);
+
+// ---------------------------------------------------------------------------
+// Fase 3 — piloto real: rodadas, versões de preço e feature flags.
+// Espelha apps/web/src/lib/{store,price-versions}.ts (store em memória é o
+// runtime do MVP; quando o web ligar no Postgres, estas tabelas são o destino).
+// ---------------------------------------------------------------------------
+
+export const priceTableStatusEnum = pgEnum("price_table_status", [
+  "DRAFT",
+  "IN_REVIEW",
+  "PUBLISHED",
+  "ARCHIVED",
+]);
+
+export const pilotRounds = pgTable(
+  "pilot_rounds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    objective: text("objective").notNull().default(""),
+    hypothesis: text("hypothesis").notNull().default(""),
+    owner: varchar("owner", { length: 255 }).notNull().default(""),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    status: varchar("status", { length: 32 }).notNull().default("ACTIVE"),
+    changeDescription: text("change_description").notNull(),
+    basedOnRoundId: uuid("based_on_round_id").references((): AnyPgColumn => pilotRounds.id),
+    /** Snapshot copiado da vigente na criação (spec/pricing/tabela). */
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull().default({}),
+    isSynthetic: boolean("is_synthetic").notNull().default(false),
+    createdBy: uuid("created_by").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("pilot_rounds_status_idx").on(t.status)],
+);
+
+export const priceTableVersions = pgTable(
+  "price_table_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    version: varchar("version", { length: 64 }).notNull(),
+    status: priceTableStatusEnum("status").notNull().default("DRAFT"),
+    source: text("source").notNull(),
+    file: text("file"),
+    collectedBy: varchar("collected_by", { length: 255 }),
+    reviewedBy: varchar("reviewed_by", { length: 255 }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    notes: text("notes"),
+    isActive: boolean("is_active").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("price_table_versions_version_unique").on(t.version)],
+);
+
+export const priceEntries = pgTable(
+  "price_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    priceTableVersionId: uuid("price_table_version_id")
+      .notNull()
+      .references(() => priceTableVersions.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
+    brand: text("brand").notNull(),
+    model: text("model").notNull(),
+    storageGb: integer("storage_gb").notNull(),
+    grade: varchar("grade", { length: 2 }).notNull(),
+    /** Centavos de BRL (inteiro), para não perder precisão monetária. */
+    resaleExpectedCents: integer("resale_expected_cents").notNull(),
+    source: text("source").notNull(),
+    collectedAt: timestamp("collected_at", { withTimezone: true }),
+    collectedBy: varchar("collected_by", { length: 255 }),
+    reviewedBy: varchar("reviewed_by", { length: 255 }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("price_entries_unique").on(
+      t.priceTableVersionId,
+      t.brand,
+      t.model,
+      t.storageGb,
+      t.grade,
+    ),
+    index("price_entries_version_idx").on(t.priceTableVersionId),
+  ],
+);
+
+export const featureFlags = pgTable(
+  "feature_flags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    key: varchar("key", { length: 128 }).notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    description: text("description"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("feature_flags_key_unique").on(t.key)],
 );

@@ -1,0 +1,18 @@
+{
+  "$comment": "Criterios de sucesso do piloto — DEFINIDOS PELO USUARIO (Fase 3). Preencha os limiares ANTES de ler os resultados; null = nao definido (o relatorio mostra so as metricas, sem veredito). Nunca preencha olhando para os dados. Ver docs/pilot/criterios-go-no-go.md (Marco C).",
+  "version": "0.1.0",
+  "updatedAt": null,
+  "updatedBy": null,
+  "criteria": {
+    "min_devices_per_round": null,
+    "min_lots_per_round": null,
+    "H1_grade_mismatch_rate_max": null,
+    "H1_price_delta_median_abs_max_brl": null,
+    "H2_mismatch_rate_reduction_min_per_round": null,
+    "H3_proposal_acceptance_rate_min": null,
+    "H4_unit_operational_cost_max_brl": null,
+    "H4_realized_margin_min_ratio": null,
+    "H5_commission_explicit_acceptance_min": null,
+    "H6_critical_incidents_max": null
+  }
+}

@@ -22,6 +22,12 @@ import {
   type PricesData,
   type PricingConfig,
 } from "./prices";
+import {
+  SPEC_VERSION,
+  deriveVerified,
+  getActivePriceVersion,
+  loadPriceTableRegistry,
+} from "./price-versions";
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -70,17 +76,68 @@ export interface Lead {
 }
 
 export type LotState =
-  | "DRAFT" | "SUBMITTED" | "PREQUOTED" | "PREQUOTE_ACCEPTED"
-  | "COLLECTION_SCHEDULED" | "RECEIVED" | "IN_INSPECTION"
-  | "FINAL_PROPOSAL" | "ACCEPTED" | "PARTIALLY_ACCEPTED" | "REJECTED"
-  | "SETTLED" | "CLOSED";
+  | "DRAFT"
+  | "SUBMITTED"
+  | "PREQUOTED"
+  | "PREQUOTE_ACCEPTED"
+  | "COLLECTION_SCHEDULED"
+  | "RECEIVED"
+  | "IN_INSPECTION"
+  | "FINAL_PROPOSAL"
+  | "ACCEPTED"
+  | "PARTIALLY_ACCEPTED"
+  | "REJECTED"
+  | "SETTLED"
+  | "CLOSED";
 
 export type DeviceState =
-  | "PENDING" | "RECEIVED" | "IN_INSPECTION" | "INSPECTED"
-  | "PRICE_LOCKED" | "PRICE_ADJUSTED" | "ACCEPTED" | "RETURN_REQUESTED"
-  | "WIPED_CERTIFIED" | "DESTINED";
+  | "PENDING"
+  | "RECEIVED"
+  | "IN_INSPECTION"
+  | "INSPECTED"
+  | "PRICE_LOCKED"
+  | "PRICE_ADJUSTED"
+  | "ACCEPTED"
+  | "RETURN_REQUESTED"
+  | "WIPED_CERTIFIED"
+  | "DESTINED";
 
 export type MdmStatus = "unlocked" | "locked" | "unknown";
+
+/** Versões que um lote carrega (Fase 3.3): provisórias até o envio;
+ *  no envio são CONGELADAS (imutáveis) para comparabilidade entre rodadas. */
+export interface LotVersionSnapshot {
+  specVersion: string;
+  pricingConfigVersion: string;
+  priceTableVersion: string;
+  priceTableVerified: boolean;
+}
+
+export interface FrozenLotVersions extends LotVersionSnapshot {
+  pilotRoundId: string | null;
+  frozenAt: string;
+}
+
+/** Rodada do piloto (Fase 3.3): nome, período, objetivo, hipótese,
+ *  responsável e a descrição obrigatória da mudança. A configuração é
+ *  COPIADA da vigente no momento da criação (snapshot) — nunca editada
+ *  retroativamente. */
+export interface PilotRound {
+  id: string;
+  name: string;
+  objective: string;
+  hypothesis: string;
+  owner: string;
+  periodStart?: string;
+  periodEnd?: string;
+  status: "PLANNED" | "ACTIVE" | "CLOSED";
+  changeDescription: string;
+  basedOnRoundId: string | null;
+  snapshot: LotVersionSnapshot & { pricingConfig: PricingConfig };
+  isSynthetic: boolean;
+  createdAt: string;
+  createdBy: string;
+}
 
 export interface LotDevice {
   id: string;
@@ -113,6 +170,12 @@ export interface Lot {
   state: LotState;
   partnerOrgId?: string;
   collection?: { scheduledAt?: string; seal?: string; volume?: string };
+  pilotRoundId?: string;
+  isSynthetic: boolean;
+  /** Versões provisórias (da rodada ou da vigente) até o envio. */
+  snapshot?: LotVersionSnapshot;
+  /** Congelado no envio (submit): imutável a partir daí. */
+  frozenVersions?: FrozenLotVersions;
   createdAt: string;
 }
 
@@ -255,6 +318,7 @@ type DbState = {
   prequotes: Map<string, PrequoteResult>;
   settlements: Map<string, Settlement>;
   certificates: Map<string, Certificate>;
+  rounds: Map<string, PilotRound>;
   bids: Bid[];
   events: StoreEvent[];
   seeded: boolean;
@@ -276,6 +340,7 @@ const db: DbState =
     prequotes: new Map<string, PrequoteResult>(),
     settlements: new Map<string, Settlement>(),
     certificates: new Map<string, Certificate>(),
+    rounds: new Map<string, PilotRound>(),
     bids: [] as Bid[],
     events: [] as StoreEvent[],
     seeded: false,
@@ -332,12 +397,10 @@ function applyTransition(
   actor: Actor,
   payload: Record<string, unknown> = {},
 ): StoreEvent {
-  const result = transition(
-    current as never,
-    to as never,
-    actor as never,
-    payload as never,
-  ) as { state: string; event: StoreEvent };
+  const result = transition(current as never, to as never, actor as never, payload as never) as {
+    state: string;
+    event: StoreEvent;
+  };
   // O workflow devolve o evento; garante os campos do nosso formato.
   const event: StoreEvent = {
     id: result.event?.id ?? randomUUID(),
@@ -414,31 +477,102 @@ export function ensureSeed(): void {
   for (const org of [platform, company, partner, buyer]) db.orgs.set(org.id, org);
 
   const users: SessionUser[] = [
-    { id: "user-admin", name: "Admin Plataforma", email: "admin@desengaveta.dev", orgId: platform.id, orgType: "platform", role: "admin" },
-    { id: "user-company", name: "Empresa Exemplo", email: "company@exemplo.com.br", orgId: company.id, orgType: "company", role: "company" },
-    { id: "user-partner", name: "Parceiro Vistoria", email: "parceiro@exemplo.com.br", orgId: partner.id, orgType: "partner", role: "partner" },
-    { id: "user-buyer", name: "Comprador Recondiciona", email: "comprador@exemplo.com.br", orgId: buyer.id, orgType: "buyer", role: "buyer" },
+    {
+      id: "user-admin",
+      name: "Admin Plataforma",
+      email: "admin@desengaveta.dev",
+      orgId: platform.id,
+      orgType: "platform",
+      role: "admin",
+    },
+    {
+      id: "user-company",
+      name: "Empresa Exemplo",
+      email: "company@exemplo.com.br",
+      orgId: company.id,
+      orgType: "company",
+      role: "company",
+    },
+    {
+      id: "user-partner",
+      name: "Parceiro Vistoria",
+      email: "parceiro@exemplo.com.br",
+      orgId: partner.id,
+      orgType: "partner",
+      role: "partner",
+    },
+    {
+      id: "user-buyer",
+      name: "Comprador Recondiciona",
+      email: "comprador@exemplo.com.br",
+      orgId: buyer.id,
+      orgType: "buyer",
+      role: "buyer",
+    },
   ];
   for (const u of users) db.users.set(u.id, u);
 
   // Lote demo: 3 aparelhos com modelos presentes na tabela de preços.
   const prices = loadPrices();
-  const pick = (brand: string, model: string): { brand: string; model: string; storageGb: number } => {
+  const pick = (
+    brand: string,
+    model: string,
+  ): { brand: string; model: string; storageGb: number } => {
     const found = prices.models.find((m) => m.brand === brand && m.model === model);
     if (found) return { brand, model, storageGb: found.storage_gb };
     const first = prices.models[0];
     return { brand: first.brand, model: first.model, storageGb: first.storage_gb };
   };
   const demoModels = [
-    { ...pick("Apple", "iPhone 13"), imei: makeImei("49015420323751"), declaredGrade: "G2" as Grade, mdmStatus: "unlocked" as MdmStatus, assetTag: "AT-001", costCenter: "TI" },
-    { ...pick("Samsung", "Galaxy A54"), imei: makeImei("35693803564380"), declaredGrade: "G3" as Grade, mdmStatus: "unknown" as MdmStatus, assetTag: "AT-002", costCenter: "Vendas" },
-    { ...pick("Motorola", "Moto G84"), imei: makeImei("86740002204719"), declaredGrade: "G2" as Grade, mdmStatus: "locked" as MdmStatus, assetTag: "AT-003", costCenter: "TI" },
+    {
+      ...pick("Apple", "iPhone 13"),
+      imei: makeImei("49015420323751"),
+      declaredGrade: "G2" as Grade,
+      mdmStatus: "unlocked" as MdmStatus,
+      assetTag: "AT-001",
+      costCenter: "TI",
+    },
+    {
+      ...pick("Samsung", "Galaxy A54"),
+      imei: makeImei("35693803564380"),
+      declaredGrade: "G3" as Grade,
+      mdmStatus: "unknown" as MdmStatus,
+      assetTag: "AT-002",
+      costCenter: "Vendas",
+    },
+    {
+      ...pick("Motorola", "Moto G84"),
+      imei: makeImei("86740002204719"),
+      declaredGrade: "G2" as Grade,
+      mdmStatus: "locked" as MdmStatus,
+      assetTag: "AT-003",
+      costCenter: "TI",
+    },
   ];
-  const lot = createLotInternal(company.id, "Lote demo — frota 2026", {
-    actorId: users[1].id,
-    actorRole: "company",
-    orgId: company.id,
-  });
+  // Rodada sintética de demonstração (is_synthetic=true): nunca mistura
+  // com métricas reais; serve para a UI e para testes das duas rodadas.
+  const demoRound = createPilotRound(
+    {
+      name: "Rodada 0 — Demonstração (sintética)",
+      objective: "Demonstrar o fluxo completo com dados fictícios.",
+      hypothesis: "N/A — dados sintéticos, sem hipótese de negócio.",
+      owner: users[0].email,
+      changeDescription:
+        "Rodada sintética de demonstração (Fase 3): lote demo fictício, excluído das métricas reais.",
+      isSynthetic: true,
+    },
+    users[0],
+  );
+  const lot = createLotInternal(
+    company.id,
+    "Lote demo — frota 2026",
+    {
+      actorId: users[1].id,
+      actorRole: "company",
+      orgId: company.id,
+    },
+    { pilotRoundId: demoRound.id, isSynthetic: true },
+  );
   // Parceiro técnico já atribuído ao lote demo, para a fila de vistoria.
   lot.partnerOrgId = partner.id;
   for (const d of demoModels) {
@@ -471,6 +605,7 @@ export function resetStore(): void {
   db.prequotes.clear();
   db.settlements.clear();
   db.certificates.clear();
+  db.rounds.clear();
   db.bids = [];
   db.events = [];
   db.lotCounter = 0;
@@ -500,11 +635,7 @@ export function listOrgs(): Organization[] {
   return [...db.orgs.values()];
 }
 
-export function createOrg(
-  name: string,
-  type: OrgType,
-  email: string,
-): Organization {
+export function createOrg(name: string, type: OrgType, email: string): Organization {
   ensureSeed();
   const org: Organization = {
     id: randomUUID(),
@@ -541,9 +672,7 @@ export function inviteUser(
 // ---------------------------------------------------------------------------
 // Leads (LGPD: consentimento registrado; exclusão a pedido do titular)
 // ---------------------------------------------------------------------------
-export function createLead(
-  input: Omit<Lead, "id" | "createdAt">,
-): Lead {
+export function createLead(input: Omit<Lead, "id" | "createdAt">): Lead {
   ensureSeed();
   const lead: Lead = { ...input, id: randomUUID(), createdAt: nowIso() };
   db.leads.set(lead.id, lead);
@@ -552,9 +681,7 @@ export function createLead(
 
 export function listLeads(): Lead[] {
   ensureSeed();
-  return [...db.leads.values()].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
+  return [...db.leads.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function deleteLead(id: string): boolean {
@@ -577,30 +704,164 @@ export function purgeOldLeads(retentionDays: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Rodadas do piloto (Fase 3.3)
+// ---------------------------------------------------------------------------
+function currentSnapshot(): LotVersionSnapshot & { pricingConfig: PricingConfig } {
+  const meta = getActivePriceVersion(loadPriceTableRegistry());
+  return {
+    specVersion: SPEC_VERSION,
+    pricingConfigVersion: loadPricingConfig().version,
+    priceTableVersion: meta?.version ?? "desconhecida",
+    priceTableVerified: deriveVerified(meta),
+    pricingConfig: JSON.parse(JSON.stringify(loadPricingConfig())) as PricingConfig,
+  };
+}
+
+/**
+ * Cria uma rodada copiando a configuração vigente como base.
+ * Exige descrição da mudança (o "porquê" da rodada) — sem ela, nada é
+ * criado. Somente admin (plataforma) cria rodadas.
+ */
+export function createPilotRound(
+  input: {
+    name: string;
+    objective: string;
+    hypothesis: string;
+    owner: string;
+    changeDescription: string;
+    periodStart?: string;
+    periodEnd?: string;
+    basedOnRoundId?: string;
+    isSynthetic?: boolean;
+  },
+  user: SessionUser,
+): PilotRound {
+  ensureSeed();
+  if (user.role !== "admin") throw new Error("Somente o admin cria rodadas do piloto.");
+  if (!input.name.trim()) throw new Error("A rodada precisa de um nome.");
+  if (!input.changeDescription.trim()) {
+    throw new Error("Descreva a mudança desta rodada (o que muda e por quê) antes de criá-la.");
+  }
+  if (input.basedOnRoundId && !db.rounds.has(input.basedOnRoundId)) {
+    throw new Error("Rodada base (basedOnRoundId) não encontrada.");
+  }
+  const rounds = [...db.rounds.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const round: PilotRound = {
+    id: randomUUID(),
+    name: input.name.trim(),
+    objective: input.objective ?? "",
+    hypothesis: input.hypothesis ?? "",
+    owner: input.owner ?? user.email,
+    periodStart: input.periodStart,
+    periodEnd: input.periodEnd,
+    status: "ACTIVE",
+    changeDescription: input.changeDescription.trim(),
+    basedOnRoundId: input.basedOnRoundId ?? rounds[0]?.id ?? null,
+    snapshot: currentSnapshot(),
+    isSynthetic: input.isSynthetic ?? false,
+    createdAt: nowIso(),
+    createdBy: user.email,
+  };
+  db.rounds.set(round.id, round);
+  appendEvent("pilot_round", round.id, actorOf(user), null, "ACTIVE", {
+    action: "round_created",
+    name: round.name,
+    changeDescription: round.changeDescription,
+    pricingConfigVersion: round.snapshot.pricingConfigVersion,
+    priceTableVersion: round.snapshot.priceTableVersion,
+    isSynthetic: round.isSynthetic,
+  });
+  return round;
+}
+
+export function listPilotRounds(): PilotRound[] {
+  ensureSeed();
+  return [...db.rounds.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function getPilotRound(id: string): PilotRound | null {
+  ensureSeed();
+  return db.rounds.get(id) ?? null;
+}
+
+/** Todos os aparelhos (uso administrativo: cobertura de preços). */
+export function listAllDevices(): LotDevice[] {
+  ensureSeed();
+  return [...db.devices.values()];
+}
+
+/**
+ * Vincula um lote a uma rodada. Só é permitido ANTES do envio do lote:
+ * o snapshot do lote passa a ser o da rodada (cópia). Depois do envio o
+ * lote está congelado e esta função recusa — imutabilidade preservada.
+ */
+export function assignLotToRound(lotId: string, roundId: string, user: SessionUser): Lot {
+  ensureSeed();
+  const lot = db.lots.get(lotId);
+  const round = db.rounds.get(roundId);
+  if (!lot) throw new Error("Lote não encontrado.");
+  if (!round) throw new Error("Rodada não encontrada.");
+  if (lot.frozenVersions) {
+    throw new Error(
+      "Lote já enviado e congelado nas versões originais — não pode trocar de rodada.",
+    );
+  }
+  const { pricingConfig: _cfg, ...snapshot } = round.snapshot;
+  lot.pilotRoundId = roundId;
+  lot.snapshot = { ...snapshot };
+  appendEvent("lot", lotId, actorOf(user), lot.state, lot.state, {
+    action: "assign_round",
+    pilotRoundId: roundId,
+    pricingConfigVersion: snapshot.pricingConfigVersion,
+    priceTableVersion: snapshot.priceTableVersion,
+  });
+  return lot;
+}
+
+// ---------------------------------------------------------------------------
 // Lotes
 // ---------------------------------------------------------------------------
 function createLotInternal(
   orgId: string,
   name: string,
   actor: Actor,
+  opts: { pilotRoundId?: string; isSynthetic?: boolean } = {},
 ): Lot {
   db.lotCounter += 1;
+  const round = opts.pilotRoundId ? db.rounds.get(opts.pilotRoundId) : undefined;
+  const snapSource = round?.snapshot ?? currentSnapshot();
+  const { pricingConfig: _cfg, ...snapshot } = snapSource;
   const lot: Lot = {
     id: randomUUID(),
     code: `LOTE-2026-${String(db.lotCounter).padStart(3, "0")}`,
     name,
     orgId,
     state: "DRAFT",
+    pilotRoundId: round?.id,
+    isSynthetic: opts.isSynthetic ?? round?.isSynthetic ?? false,
+    snapshot: { ...snapshot },
     createdAt: nowIso(),
   };
   db.lots.set(lot.id, lot);
-  appendEvent("lot", lot.id, actor, null, "DRAFT", { name });
+  appendEvent("lot", lot.id, actor, null, "DRAFT", {
+    name,
+    pilotRoundId: lot.pilotRoundId ?? null,
+    isSynthetic: lot.isSynthetic,
+    pricingConfigVersion: snapshot.pricingConfigVersion,
+    priceTableVersion: snapshot.priceTableVersion,
+    specVersion: snapshot.specVersion,
+  });
   return lot;
 }
 
-export function createLot(orgId: string, name: string, user: SessionUser): Lot {
+export function createLot(
+  orgId: string,
+  name: string,
+  user: SessionUser,
+  opts: { pilotRoundId?: string; isSynthetic?: boolean } = {},
+): Lot {
   ensureSeed();
-  return createLotInternal(orgId, name, actorOf(user));
+  return createLotInternal(orgId, name, actorOf(user), opts);
 }
 
 export function getLot(id: string): Lot | null {
@@ -620,9 +881,7 @@ export function canAccessLot(user: SessionUser, lot: Lot): boolean {
   if (user.role === "company") return lot.orgId === user.orgId;
   if (user.role === "partner") return lot.partnerOrgId === user.orgId;
   if (user.role === "buyer") {
-    return ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(
-      lot.state,
-    );
+    return ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(lot.state);
   }
   return false;
 }
@@ -637,17 +896,13 @@ export function listLotsForUser(user: SessionUser): Lot[] {
 export function listAvailableLotsForBuyer(): Lot[] {
   ensureSeed();
   return [...db.lots.values()]
-    .filter((lot) =>
-      ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(lot.state),
-    )
+    .filter((lot) => ["FINAL_PROPOSAL", "ACCEPTED", "PARTIALLY_ACCEPTED"].includes(lot.state))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export function listEvents(entityId?: string): StoreEvent[] {
   ensureSeed();
-  const events = entityId
-    ? db.events.filter((e) => e.entityId === entityId)
-    : db.events;
+  const events = entityId ? db.events.filter((e) => e.entityId === entityId) : db.events;
   return [...events].sort((a, b) => a.at.localeCompare(b.at));
 }
 
@@ -701,7 +956,22 @@ export function submitLot(lotId: string, user: SessionUser): Lot {
   if (getDevicesOfLot(lotId).length === 0) {
     throw new Error("O lote precisa de ao menos um aparelho para ser enviado.");
   }
-  applyTransition("lot", lotId, lot.state, "SUBMITTED", actorOf(user), {});
+  // Congela as versões (spec, pricing config, tabela de preços, rodada):
+  // a partir daqui nada muda — rodadas diferentes são comparáveis.
+  if (!lot.frozenVersions) {
+    const base = lot.snapshot ?? currentSnapshot();
+    const { pricingConfig: _cfg, ...snapshot } = base as LotVersionSnapshot & {
+      pricingConfig?: PricingConfig;
+    };
+    lot.frozenVersions = Object.freeze({
+      ...snapshot,
+      pilotRoundId: lot.pilotRoundId ?? null,
+      frozenAt: nowIso(),
+    });
+  }
+  applyTransition("lot", lotId, lot.state, "SUBMITTED", actorOf(user), {
+    frozenVersions: lot.frozenVersions,
+  });
   lot.state = "SUBMITTED";
   return lot;
 }
@@ -766,10 +1036,7 @@ export interface PrequoteResult {
   alerts: { deviceId: string; message: string }[];
 }
 
-export function computePrequote(
-  lotId: string,
-  user: SessionUser,
-): PrequoteResult {
+export function computePrequote(lotId: string, user: SessionUser): PrequoteResult {
   ensureSeed();
   const lot = db.lots.get(lotId);
   if (!lot) throw new Error("Lote não encontrado.");
@@ -824,6 +1091,11 @@ export function computePrequote(
     action: "prequote",
     totalExpected,
     alerts: alerts.length,
+    specVersion: lot.frozenVersions?.specVersion ?? lot.snapshot?.specVersion,
+    pricingConfigVersion:
+      lot.frozenVersions?.pricingConfigVersion ?? lot.snapshot?.pricingConfigVersion,
+    priceTableVersion: lot.frozenVersions?.priceTableVersion ?? lot.snapshot?.priceTableVersion,
+    pilotRoundId: lot.pilotRoundId ?? null,
   });
   const result: PrequoteResult = { items, totalMin, totalExpected, totalMax, alerts };
   db.prequotes.set(lotId, result);
@@ -852,11 +1124,7 @@ export function markPrequoted(lotId: string, user: SessionUser): Lot {
   return lot;
 }
 
-export function decidePrequote(
-  lotId: string,
-  user: SessionUser,
-  accept: boolean,
-): Lot {
+export function decidePrequote(lotId: string, user: SessionUser, accept: boolean): Lot {
   ensureSeed();
   const lot = db.lots.get(lotId);
   if (!lot) throw new Error("Lote não encontrado.");
@@ -891,11 +1159,7 @@ export function scheduleCollection(
   return lot;
 }
 
-export function assignPartner(
-  lotId: string,
-  user: SessionUser,
-  partnerOrgId: string,
-): Lot {
+export function assignPartner(lotId: string, user: SessionUser, partnerOrgId: string): Lot {
   ensureSeed();
   const lot = db.lots.get(lotId);
   if (!lot) throw new Error("Lote não encontrado.");
@@ -973,9 +1237,7 @@ export function listInspectionQueue(user: SessionUser): LotDevice[] {
   const lotIds = new Set(lots.map((l) => l.id));
   return [...db.devices.values()]
     .filter(
-      (d) =>
-        lotIds.has(d.lotId) &&
-        ["RECEIVED", "IN_INSPECTION", "INSPECTED"].includes(d.state),
+      (d) => lotIds.has(d.lotId) && ["RECEIVED", "IN_INSPECTION", "INSPECTED"].includes(d.state),
     )
     .sort((a, b) => a.brand.localeCompare(b.brand));
 }
@@ -1003,10 +1265,7 @@ function answersFromInspection(input: InspectionInput): Record<string, string> {
     cameras: areaAnswer(input.gradesByArea.cameras),
     battery: areaAnswer(input.gradesByArea.battery),
     functions: input.tests.touch && input.tests.wifi ? "all_ok" : "fault",
-    locks:
-      input.locks.icloud || input.locks.google || input.locks.mdm
-        ? "locked"
-        : "none",
+    locks: input.locks.icloud || input.locks.google || input.locks.mdm ? "locked" : "none",
     accessories: "device_only",
     liquid: input.liquidDamage ? "damage" : "never",
     replacedParts: input.replacedParts ? "yes" : "no",
@@ -1135,15 +1394,15 @@ export function generateFinalProposal(lotId: string, user: SessionUser): Proposa
       };
       const inspected = { grade: inspection.grade, answers: inspection.answers };
       const result = diffDeclaredVsInspected(declared as never, inspected as never) as
-        | { diffs?: { criterion: string; declared: string; inspected: string }[]; items?: { criterion: string; declared: string; inspected: string }[] }
+        | {
+            diffs?: { criterion: string; declared: string; inspected: string }[];
+            items?: { criterion: string; declared: string; inspected: string }[];
+          }
         | { criterion: string; declared: string; inspected: string }[];
       if (Array.isArray(result)) diffs = result;
       else diffs = result.diffs ?? result.items ?? [];
     } catch {
-      diffs = localDiff(
-        answersForGrade(device.declaredGrade),
-        inspection.answers,
-      );
+      diffs = localDiff(answersForGrade(device.declaredGrade), inspection.answers);
     }
     const lock = applyPriceLock(
       preAccepted as never,
@@ -1260,13 +1519,8 @@ export function settleLot(
   const config = loadPricingConfig();
   const acceptedItems = proposal.items.filter((i) => i.decision === "accepted");
   const finalTotal = acceptedItems.reduce((s, i) => s + i.finalPrice, 0);
-  const estimatedTotal = proposal.items.reduce(
-    (s, i) => s + (i.preAccepted ?? 0),
-    0,
-  );
-  const platformFee = Math.round(
-    finalTotal * (config.platformCommissionRate ?? 0.05),
-  );
+  const estimatedTotal = proposal.items.reduce((s, i) => s + (i.preAccepted ?? 0), 0);
+  const platformFee = Math.round(finalTotal * (config.platformCommissionRate ?? 0.05));
   const settlement: Settlement = {
     id: randomUUID(),
     lotId,
@@ -1326,9 +1580,7 @@ export function issueCertificate(
     lotCode: lot.code,
     companyName: org?.name ?? "—",
     deviceIds: targetDevices.map((d) => d.id),
-    deviceLabels: targetDevices.map(
-      (d) => `${d.brand} ${d.model} ${d.storageGb}GB`,
-    ),
+    deviceLabels: targetDevices.map((d) => `${d.brand} ${d.model} ${d.storageGb}GB`),
     type,
     destination,
     issuedAt,
@@ -1347,11 +1599,7 @@ export function issueCertificate(
     }
     if (destination) {
       device.destination =
-        destination === "revenda"
-          ? "resale"
-          : destination === "peças"
-            ? "parts"
-            : "recycling";
+        destination === "revenda" ? "resale" : destination === "peças" ? "parts" : "recycling";
       try {
         applyTransition("device", device.id, device.state, "DESTINED", actor, { destination });
       } catch {
@@ -1392,20 +1640,13 @@ export function verifyCertificate(code: string): {
 
 export function listCertificates(): Certificate[] {
   ensureSeed();
-  return [...db.certificates.values()].sort((a, b) =>
-    b.issuedAt.localeCompare(a.issuedAt),
-  );
+  return [...db.certificates.values()].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
 }
 
 // ---------------------------------------------------------------------------
 // Comprador: lances
 // ---------------------------------------------------------------------------
-export function createBid(
-  lotId: string,
-  user: SessionUser,
-  amount: number,
-  message?: string,
-): Bid {
+export function createBid(lotId: string, user: SessionUser, amount: number, message?: string): Bid {
   ensureSeed();
   const bid: Bid = {
     id: randomUUID(),
@@ -1456,20 +1697,15 @@ const GRADE_INDEX: Record<Grade, number> = {
 export function getMetrics(): Metrics {
   ensureSeed();
   const devices = [...db.devices.values()];
-  const compared = devices.filter(
-    (d) => d.declaredGrade && d.inspectedGrade,
-  );
-  const mismatches = compared.filter(
-    (d) => d.declaredGrade !== d.inspectedGrade,
-  ).length;
+  const compared = devices.filter((d) => d.declaredGrade && d.inspectedGrade);
+  const mismatches = compared.filter((d) => d.declaredGrade !== d.inspectedGrade).length;
   const avgGradeDelta =
     compared.length > 0
       ? compared.reduce(
           (s, d) =>
             s +
             Math.abs(
-              GRADE_INDEX[d.inspectedGrade as Grade] -
-                GRADE_INDEX[d.declaredGrade as Grade],
+              GRADE_INDEX[d.inspectedGrade as Grade] - GRADE_INDEX[d.declaredGrade as Grade],
             ),
           0,
         ) / compared.length
@@ -1496,15 +1732,12 @@ export function getMetrics(): Metrics {
       const toEvent = events.find((e) => e.to === to);
       if (fromEvent && toEvent) {
         durations.push(
-          (new Date(toEvent.at).getTime() - new Date(fromEvent.at).getTime()) /
-            3_600_000,
+          (new Date(toEvent.at).getTime() - new Date(fromEvent.at).getTime()) / 3_600_000,
         );
       }
     }
     avgHoursPerStage[`${from} → ${to}`] =
-      durations.length > 0
-        ? durations.reduce((a, b) => a + b, 0) / durations.length
-        : null;
+      durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : null;
   }
 
   const config = loadPricingConfig() as PricingConfig & {

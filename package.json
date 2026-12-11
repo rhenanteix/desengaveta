@@ -28,6 +28,8 @@
     "db:seed": "pnpm --filter @desengaveta/db seed",
     "db:up": "docker compose up -d",
     "demo": "pnpm --filter @desengaveta/spec --filter @desengaveta/engine --filter @desengaveta/workflow --filter @desengaveta/integrations build && tsx scripts/demo.ts",
+    "ops:backup": "pnpm --filter @desengaveta/db backup",
+    "ops:restore-drill": "pnpm --filter @desengaveta/db restore-drill",
     "dev": "pnpm --filter @desengaveta/web dev",
     "format": "prettier --write .",
     "lint": "eslint .",

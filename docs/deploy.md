@@ -1,59 +1,119 @@
-# Guia de deploy — Desengaveta / Aferi
+# Guia de deploy — Desengaveta / Aferi (Fase 3.1)
 
-## Arquitetura de produção
+## Arquitetura
 
 - **App:** Vercel (Next.js, App Router) — ou containers simples.
-- **Banco:** Postgres gerenciado (qualquer provedor com Postgres 16+).
-- **Armazenamento:** bucket S3-compatível (fotos de vistoria, PDFs).
-- **E-mail:** Resend (com fallback no console em dev).
-- Sem Kubernetes: app serverless/containers simples, conforme o princípio 7
-  da arquitetura.
+- **Banco:** Postgres gerenciado (16+). **Dois ambientes separados**
+  (staging e production): bancos, buckets, segredos e domínios distintos.
+  Nada de dado real em staging; nada de seed/demo em production.
+- **Armazenamento:** bucket S3-compatível separado por ambiente
+  (fotos de vistoria, PDFs).
+- **E-mail:** provider transacional configurável (Resend por padrão, ver
+  `docs/pilot/email-guide.md`). Sem chave, só o fallback de console — **não
+  usar em produção**.
+- Sem Kubernetes: serverless/containers simples.
 
-## Variáveis de ambiente (produção)
+## Variáveis de ambiente
 
-Copie `.env.example` e preencha com valores reais no provedor de deploy.
-Nunca commite segredos.
+Copie `.env.example` e preencha **no provedor** (nunca commite segredos).
+Staging e production têm conjuntos separados das mesmas variáveis.
 
 | Variável | Obrigatória | Observação |
 | --- | --- | --- |
-| `DATABASE_URL` | sim | Postgres gerenciado, com SSL quando o provedor exigir. |
-| `NEXTAUTH_URL` | sim | URL pública do app (ex.: `https://desengaveta.exemplo`). |
-| `NEXTAUTH_SECRET` | sim | Segredo aleatório longo, gerado no deploy. |
-| `ADMIN_EMAIL` | sim | E-mail do administrador inicial. |
-| `PRICE_DATA_VERIFIED` | sim | `false` até a base real de preços estar no ar (ver `docs/price-data.md`). |
-| `RESEND_API_KEY` | sim | E-mail transacional; sem ela, só o fallback de console (não usar em produção). |
-| `EMAIL_FROM` | sim | Remetente verificado no Resend. |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | sim | Bucket de fotos e PDFs. |
-| `PLAUSIBLE_DOMAIN` | não | Analytics sem cookies de terceiros; vazio desativa. |
-| `RETENTION_DAYS` | não | Padrão 365; ver `docs/retention-lgpd.md` (requer revisão jurídica). |
+| `APP_ENV` | sim | `staging` ou `production` (guarda do restore-drill e logs). |
+| `DATABASE_URL` | sim | Postgres do ambiente, com SSL quando o provedor exigir. |
+| `NEXTAUTH_URL` | sim | URL pública do ambiente. |
+| `NEXTAUTH_SECRET` | sim | Segredo aleatório longo por ambiente. |
+| `ADMIN_EMAIL` | sim | Administrador inicial. |
+| `MAINTENANCE_MODE` | não | `true` → tudo (exceto `/api/health` e `/api/ready`) responde 503. |
+| `FEATURE_PILOT_ROUNDS`, `FEATURE_PRICE_VERSIONS`, `FEATURE_SYNTHETIC_DEMO` | não | Flags do piloto (padrão: ligados). |
+| `PRICE_DATA_VERIFIED` | não | Kill-switch: `false` força "valores de exemplo". A flag verificada é **derivada** da versão ativa publicada/revisada — ver `docs/pilot/price-data-guide.md`. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | sim (prod) | E-mail transacional com remetente verificado. |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | sim | Bucket do ambiente. |
+| `RETENTION_DAYS` | não | Padrão 365 (requer revisão jurídica). |
 | `DEMO_MODE` | não | `false` em produção. |
+| `SENTRY_DSN` | não | Se definido, capture erros nele; senão, log estruturado basta. |
+| `BACKUP_DIR`, `PG_DUMP_BIN`, `PG_RESTORE_BIN` | não | Backup/restore (abaixo). |
 
-## Passos
+## Passos (por ambiente)
 
-1. Crie o banco Postgres gerenciado e o bucket S3.
-2. Configure as variáveis no provedor (Vercel → Settings → Environment
-   Variables).
-3. Rode as migrations contra o banco de produção:
+1. Crie Postgres e bucket **do ambiente**.
+2. Configure as variáveis no provedor (Vercel → Settings → Environment Variables).
+3. Migrations:
 
    ```bash
-   DATABASE_URL="<url-de-producao>" pnpm db:migrate
+   DATABASE_URL="<url-do-ambiente>" pnpm db:migrate
    ```
 
-4. Faça o deploy (`git push` na branch de deploy ou deploy manual na Vercel).
-5. Verifique a rota de health e a página pública `/verificar/DEMO-0001`
-   (código de demonstração; em produção, use um certificado real).
-6. Rode o seed **somente** em ambiente de demonstração — nunca em produção
-   com dados reais.
+4. Deploy do app (`git push` na branch de deploy ou deploy manual).
+5. Verifique `GET /api/health` e `GET /api/ready` (este último checa store,
+   preços carregáveis e alcance TCP do Postgres quando configurado).
+6. Seed **somente** em demonstração/staging — nunca em production com dados reais.
 
-## Checklist de pré-lançamento
+## Backup e restauração
 
-- [ ] `PRICE_DATA_VERIFIED=true` somente com base real verificada.
-- [ ] Política de privacidade e termos revisados por jurídico
-      (requer revisão jurídica).
-- [ ] Domínio configurado e HTTPS ativo.
-- [ ] E-mail (Resend) com remetente verificado.
-- [ ] Bucket S3 com acesso restrito (URLs assinadas para upload).
-- [ ] `DEMO_MODE=false`.
-- [ ] Backups do banco ativados no provedor gerenciado.
-- [ ] Job de limpeza por retenção configurado (ver `docs/retention-lgpd.md`).
-- [ ] Logs estruturados e rota de health monitorados.
+- **Banco:** `pnpm ops:backup` (pg_dump formato customizado em `BACKUP_DIR`,
+  padrão `./backups/` — fora do git). Em dev local sem `pg_dump` compatível,
+  o script usa o `pg_dump` do container `postgres` do compose.
+- **Agendamento:** lance `pnpm ops:backup` diariamente via cron/CI do provedor
+  **e** ative o backup automático do Postgres gerenciado. Guarde fora do
+  provedor primário, com retenção definida pela operação (modelo — requer
+  revisão profissional).
+- **Armazenamento (bucket):** ative versionamento do bucket no provedor S3;
+  o backup de objetos segue a política do provedor (documentar o passo a passo
+  do provedor escolhido ao provisionar).
+- **Teste de restauração (staging):**
+
+  ```bash
+  APP_ENV=staging \
+  DATABASE_URL="postgres://…@host-staging:5432/desengaveta_staging" \
+  RESTORE_DRILL_DATABASE_URL="postgres://…@host-staging:5432/desengaveta_staging_drill" \
+  pnpm ops:restore-drill
+  ```
+
+  O drill despeja a origem, cria o banco `*_drill`, restaura, confere a
+  tabela `organizations` e apaga o destino. Guardas: exige `APP_ENV=staging`
+  (ou `ALLOW_RESTORE_DRILL=true` em dev), destino terminando em `_drill` e
+  origem ≠ destino. **Nunca rode contra produção.** Rode o drill a cada
+  release relevante e registre o resultado (data, quem, nº de organizações).
+
+## Modo de manutenção
+
+Defina `MAINTENANCE_MODE=true` no ambiente e faça novo deploy/reinício:
+todas as rotas (exceto `/api/health`, `/api/ready` e assets) respondem
+`503` com `Retry-After: 120`. Desligue ao concluir. Útil antes de migrations
+destrutivas.
+
+## Observabilidade
+
+- Logs: uma linha JSON por evento (`apps/web/src/lib/log.ts`), **sem dados
+  pessoais** (IMEI/e-mail/nome/telefone/documento/segredos redigidos).
+- Erros: com `SENTRY_DSN` definido, ligue a captura no provedor; sem ele,
+  trate pelos logs. Nunca logue payloads de negócio com PII.
+- Uptime: monitore externamente `/api/health` (liveness) e `/api/ready`
+  (readiness) a cada 1–5 min; alerta após 2 falhas consecutivas (procedimento
+  do provedor de monitoramento escolhido — documentar ao provisionar).
+
+## Checklist de pré-lançamento (produção)
+
+- [ ] `APP_ENV=production`; banco e bucket **separados** de staging.
+- [ ] `PRICE_DATA_VERIFIED` fora do modo kill-switch **somente** com versão
+      de tabela PUBLISHED e revisada (ver guia de preços).
+- [ ] Política de privacidade/termos revisados por profissional jurídico.
+- [ ] Domínio, HTTPS e e-mail com SPF/DKIM/DMARC (ver email-guide).
+- [ ] `DEMO_MODE=false`; bucket privado (URLs assinadas para upload).
+- [ ] Backup do banco ativado + primeiro `pnpm ops:backup` do ambiente.
+- [ ] Restore-drill executado em staging e registrado.
+- [ ] `/api/health` e `/api/ready` monitorados; logs sem dados pessoais.
+- [ ] Checklist de segurança (`docs/security-checklist.md`) revisado.
+
+## Limitações conhecidas (honestidade)
+
+- O app web ainda roda sobre o **store em memória** quando não há banco
+  ligado (fallback de dev/teste, ADR 0003/0007): reiniciar zera lotes/leads.
+  O caminho de produção é ligar o web ao Postgres (`packages/db`, já com
+  schema/migrations da Fase 3) — **pendência explícita antes do piloto com
+  dados reais em produção** (ver `docs/STATUS.md`).
+- As rotas admin de importação de preços persistem em `data/` (container);
+  em serverless isso é efêmero — o caminho definitivo é `price_entries` no
+  banco + arquivo revisado em PR.

@@ -54,11 +54,18 @@ prazo na vitrine além do que o produto realmente faz.
 
 ## Como substituir a base de exemplo pela base real
 
+> **Atualizado (Fase 3.2):** o fluxo vigente é o de versões — importar CSV
+> como `DRAFT`, revisar e publicar com revisor registrado na aba
+> "Piloto (Fase 3)" do admin, e só então ativar a versão. A flag é
+> **derivada** (publicada + revisada); `PRICE_DATA_VERIFIED=true` sozinha
+> nunca verifica nada. Detalhes: `docs/pilot/price-data-guide.md` e ADR 0008.
+
 1. Substitua `data/prices.sample.json` por uma base verificada, com
    `"source"` indicando a origem real e `"verified": true`.
 2. Revise `data/pricing-config.sample.json` (ou crie uma nova versão em
    `pricing_configs` no banco, marcando-a como ativa).
-3. Defina `PRICE_DATA_VERIFIED=true` no ambiente.
+3. Publique a versão da tabela com revisor registrado e remova o
+   kill-switch `PRICE_DATA_VERIFIED=false` do ambiente (a flag passa a derivar).
 4. Rode os testes do motor (`pnpm test`) — a soma da cascata e a
    monotonicidade (estado pior nunca aumenta o preço) devem continuar passando.
 5. Faça a troca em PR com revisão: a troca de base de preços é uma decisão de

@@ -1,0 +1,16 @@
+{
+  "$comment": "Registro de versoes da tabela de precos (Fase 3.2). A versao ATIVA e a publicada/revisada indicada em activeVersion. A amostra e DRAFT e NUNCA verificada. Trocar versao ativa exige revisao humana (ver docs/pilot/price-data-guide.md).",
+  "activeVersion": "v0.1.0-amostra",
+  "versions": [
+    {
+      "version": "v0.1.0-amostra",
+      "status": "DRAFT",
+      "source": "sample (demonstracao sintetica)",
+      "file": "prices.sample.json",
+      "collectedBy": null,
+      "reviewedBy": null,
+      "reviewedAt": null,
+      "notes": "Tabela de EXEMPLO para desenvolvimento/testes. Valores ficticios, nao sao precos de mercado."
+    }
+  ]
+}
