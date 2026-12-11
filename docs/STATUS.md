@@ -4,6 +4,26 @@ Atualizado: 2026-12-11 (prompt completo — **Marco A concluído** nesta branch:
 reconciliação PR #4 × main + remoção do posicionamento de vitrine. Marcos
 B–E aguardam confirmação do usuário.)
 
+## Simulador & Indexador de preços (2026-12-11, branch `feat/simulador-indexador`)
+
+Wizard em 4 passos em `/simulador` (categorias → aparelho+IMEI/TAC →
+condições G1–G5 ao vivo → raio-X) com **zero checkout**: `lib/grading.ts`
+(`calculateGrading` com T1–T4/C1–C4 e reasons; `calculateOpenValuation`
+com breakdown centavo a centavo ancorado na mediana limpa) e
+`lib/market/` (ML com blacklist+IQR+timeout/retry, Serper via
+`SERPER_API_KEY`, fallback de canais homologados rotulado, cache 12h com
+`isStale`). Resultado: card do Índice, termômetro min–média–max e grid de
+empresas com favicon/link externo/ordenação. Banco: migration **0006**
+(`market_price_snapshots`, `merchant_listing_cache`) aplicada/idempotente;
+snapshot também no `app_state` (ADR 0012/0013). **Achado:** o search
+público do ML responde 403 sem token neste ambiente — suportado
+`ML_ACCESS_TOKEN`; sem token todas as degradações são sinalizadas na UI
+(stats `null` → termômetro omitido, índice na base catalogada, empresas
+do catálogo com "consulte na loja"). Verificação: lint/typechecks limpos,
+**122 testes** (17 novos), build OK, smoke prod (wizard 200; POST com
+grading G2/T2/C2, breakdown somando o estimado, IMEI/TAC válidos, 6
+empresas do catálogo rotuladas).
+
 ## Operação B2B de 30 dias (2026-12-11, branch `feat/operacao-b2b-30d`)
 
 Auditoria PASSO 1 aprovada com defaults (estados mapeados sem renomear enums,
