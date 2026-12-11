@@ -1,0 +1,40 @@
+{
+  "description": "Desengaveta / Aferi — trade-in e recompra de celulares usados: padrão aberto de grading, motor de cotação transparente e captação B2B de lotes.",
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@types/node": "^22.10.0",
+    "eslint": "^9.17.0",
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2",
+    "vitest": "^2.1.8",
+    "@desengaveta/engine": "workspace:*",
+    "@desengaveta/integrations": "workspace:*",
+    "@desengaveta/spec": "workspace:*",
+    "@desengaveta/workflow": "workspace:*"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  },
+  "license": "Apache-2.0",
+  "name": "desengaveta",
+  "packageManager": "pnpm@9.15.0",
+  "private": true,
+  "scripts": {
+    "build": "pnpm -r build",
+    "db:migrate": "pnpm --filter @desengaveta/db migrate",
+    "db:seed": "pnpm --filter @desengaveta/db seed",
+    "db:up": "docker compose up -d",
+    "demo": "tsx scripts/demo.ts",
+    "dev": "pnpm --filter @desengaveta/web dev",
+    "format": "prettier --write .",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "version": "0.1.0",
+  "type": "module"
+}

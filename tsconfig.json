@@ -1,0 +1,1 @@
+{"$schema":"https://json.schemastore.org/tsconfig","compilerOptions":{"noEmit":true},"extends":"./tsconfig.base.json","files":[],"references":[{"path":"packages/spec"},{"path":"packages/engine"},{"path":"packages/workflow"},{"path":"packages/integrations"},{"path":"packages/db"}]}
