@@ -29,6 +29,13 @@
       "when": 1733700000000,
       "tag": "0004_app_state_and_lead_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1733800000000,
+      "tag": "0005_batch_operations",
+      "breakpoints": true
     }
   ]
 }
