@@ -1,821 +1,498 @@
 import Link from "next/link";
-import Image from "next/image";
+import Mascot from "@/components/Mascot";
+import MascotBuddy from "@/components/MascotBuddy";
+import AnimatedFlow from "@/components/AnimatedFlow";
+import Reveal from "@/components/Reveal";
 import LeadForm from "@/components/LeadForm";
-import LandingMotion from "@/components/LandingMotion";
-import { instagramUrl } from "@/lib/brands";
+import CostBreakdown from "@/components/CostBreakdown";
+import LotDemoCard from "@/components/LotDemoCard";
+import CountUp from "@/components/CountUp";
+import HeroFloaters from "@/components/HeroFloaters";
+import { t } from "@/lib/i18n";
+import { isPricesVerified } from "@/lib/prices";
+import { b2bBrand } from "@/lib/brands";
 
-const INSTAGRAM_LABEL = "@desengaveta";
-
-const sellSteps = [
-  {
-    title: "Simule em 2 minutos",
-    text: "Marca, modelo e estado do aparelho. Você vê uma faixa de preço com a conta completa — sem surpresa depois.",
-  },
-  {
-    title: "Envie ou traga até nós",
-    text: "Confirmada a proposta, o aparelho segue para vistoria técnica. Conferimos cada item no padrão G1–G5.",
-  },
-  {
-    title: "Receba e desengavete",
-    text: "Aparelho como descrito? O preço é travado. Você recebe pelo valor combinado e libera a gaveta.",
-  },
+// Ícones simples (traço) dos produtos — sem biblioteca de ícones.
+const PRODUCT_ICONS = [
+  "M4 10h16v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9zm3-6h10l3 6H4l3-6zM9 15h6",
+  "M4 7h16M4 12h16M4 17h10M18 15l2 2-2 2",
+  "M6 3h9l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zm3 9h6M9 16h6",
+  "M5 20V10M12 20V4M19 20v-7",
+  "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zm-3 9l2 2 4-4",
 ];
-
-const buySteps = [
-  {
-    title: "Escolha seu próximo aparelho",
-    text: "Seminovos recondicionados, classificados por grade e com histórico de testes. Preço de seminovo, cara de novo.",
-  },
-  {
-    title: "Compre com segurança",
-    text: "Nota fiscal em toda venda, garantia Desengaveta e dados apagados com certificado verificável.",
-  },
-  {
-    title: "Use seu usado como parte do pagamento",
-    text: "Trade-in: o valor do seu aparelho atual abate na compra do próximo. Menos gasto, menos lixo eletrônico.",
-  },
+// v4: cards neutros; cor só no ícone (suave) e na tag. Verde/mel
+// principais, coral/violeta/azul como acentos pontuais.
+const PRODUCT_TONES = [
+  { icon: "bg-coral-soft text-coral-dark dark:bg-stone-800 dark:text-coral-soft", tag: "text-coral-dark dark:text-coral-soft" },
+  { icon: "bg-mint-soft text-mint-dark dark:bg-stone-800 dark:text-mint-light", tag: "text-mint-dark dark:text-mint-light" },
+  { icon: "bg-grape-soft text-grape-dark dark:bg-stone-800 dark:text-grape-soft", tag: "text-grape-dark dark:text-grape-soft" },
+  { icon: "bg-honey-soft text-honey-dark dark:bg-stone-800 dark:text-honey-light", tag: "text-honey-dark dark:text-honey-light" },
+  { icon: "bg-sky2-soft text-sky2-dark dark:bg-stone-800 dark:text-sky2-soft", tag: "text-sky2-dark dark:text-sky2-soft" },
 ];
-
-const showcase = [
-  {
-    name: "iPhone 13",
-    spec: "128 GB · Grade G2",
-    price: "R$ 2.849",
-    old: "R$ 3.899 novo",
-    tag: "Mais procurado",
-    tone: "tone-mint",
-  },
-  {
-    name: "Galaxy S22",
-    spec: "128 GB · Grade G2",
-    price: "R$ 1.999",
-    old: "R$ 2.799 novo",
-    tag: "Câmeras tops",
-    tone: "tone-sky",
-  },
-  {
-    name: "iPhone 12",
-    spec: "64 GB · Grade G3",
-    price: "R$ 1.749",
-    old: "—",
-    tag: "Custo-benefício",
-    tone: "tone-peach",
-  },
-  {
-    name: "Moto G82",
-    spec: "128 GB · Grade G1",
-    price: "R$ 1.149",
-    old: "R$ 1.699 novo",
-    tag: "Quase novo",
-    tone: "tone-lilac",
-  },
+const AUDIENCE_TONES = [
+  "border-t-4 border-t-coral/70",
+  "border-t-4 border-t-mint/70",
+  "border-t-4 border-t-honey/80",
 ];
-
-const trustItems = [
-  {
-    icon: "▤",
-    title: "Nota fiscal em tudo",
-    text: "Compra e venda com documento. Seminovo bom é seminovo com procedência — e você recebe a NF na hora da compra.",
-  },
-  {
-    icon: "shield",
-    title: "Garantia Desengaveta",
-    text: "Aparelho recondicionado, testado e com garantia inclusa. Deu problema? A gente resolve — sem letra miúda.",
-  },
-  {
-    icon: "◎",
-    title: "Testado item por item",
-    text: "Tela, bateria, câmeras, conectividade e carcaça passam por vistoria técnica e ganham uma grade G1–G5 aberta.",
-  },
-  {
-    icon: "↺",
-    title: "Preço transparente",
-    text: "Na venda, você vê a composição da cotação. Na compra, o grade explica o preço. Sem caixa-preta, sem pegadinha.",
-  },
-];
-
-const loopSteps = [
-  {
-    title: "Você vende ou troca",
-    text: "Seu aparelho parado ganha cotação justa e sai da gaveta.",
-  },
-  {
-    title: "Vistoria e recondicionamento",
-    text: "Testes, reparos com peças adequadas e apagamento certificado dos dados.",
-  },
-  {
-    title: "Novo dono, nova vida",
-    text: "O aparelho volta ao mercado com NF, garantia e preço de seminovo.",
-  },
-];
-
-const testimonials = [
-  {
-    text: "Vendi meu Galaxy em dois dias e usei o valor para pegar um iPhone. O processo foi todo acompanhado.",
-    name: "Mariana · vendeu e trocou",
-  },
-  {
-    text: "Comprei um seminovo com nota e garantia por metade do preço do novo. Veio impecável, bateria ótima.",
-    name: "Rafael · comprou um seminovo",
-  },
-  {
-    text: "Tinha três celulares parados na gaveta. Viraram crédito na compra do aparelho da minha mãe.",
-    name: "Juliana · trade-in",
-  },
-  {
-    text: "A cotação mostrou tudo: reparo, garantia, impostos. O valor final foi exatamente o combinado.",
-    name: "Bruno · vendeu um lote",
-  },
-  {
-    text: "Grade G2 explicadinha no anúncio: sabia exatamente o que estava comprando. Zero surpresa.",
-    name: "Camila · comprou um seminovo",
-  },
-];
-
-const instaTiles = [
-  { emoji: "Bastidores", title: "Recondicionando um lote novo", tone: "insta-1" },
-  { emoji: "Antes → Depois", title: "De esquecido na gaveta a pronto pra venda", tone: "insta-2" },
-  { emoji: "Chegou!", title: "iPhones seminovos acabaram de entrar", tone: "insta-3" },
-  { emoji: "Dica Desengaveta", title: "Como fazer a bateria durar mais", tone: "insta-4" },
-  { emoji: "Trade-in", title: "Seu usado vale crédito no próximo", tone: "insta-5" },
-  { emoji: "Novo dono!", title: "Mais um aparelho ganhando uma 2ª vida", tone: "insta-6" },
-];
-
-const questions: [string, string][] = [
-  [
-    "O que é a Desengaveta?",
-    "Somos uma plataforma brasileira de recommerce (economia circular): compramos, recondicionamos e vendemos eletrônicos seminovos e usados — celulares, principalmente — sempre com nota fiscal e garantia. É o Aferi, nossa tecnologia B2B, que padroniza a avaliação (grades G1 a G5) e torna a cotação transparente.",
-  ],
-  [
-    "O que é Aferi?",
-    "É o nome da tecnologia B2B do Desengaveta: um padrão aberto de classificação de aparelhos, um motor de cotação com custos explícitos e um fluxo de gestão de lotes.",
-  ],
-  [
-    "Como funciona o trade-in (troca pelo usado)?",
-    "Você simula quanto vale seu aparelho atual, ele passa por vistoria técnica e o valor combinado vira crédito na compra do seu próximo seminovo recondicionado — com nota fiscal e garantia nos dois lados da operação.",
-  ],
-  [
-    "Os seminovos têm garantia e nota fiscal?",
-    "Sim. Toda venda sai com nota fiscal e garantia Desengaveta, e cada aparelho é vendido com sua grade (G1 a G5) e o resultado dos testes. Os dados do aparelho anterior são apagados, com certificado de apagamento verificável.",
-  ],
-  [
-    "Quanto vale o meu aparelho?",
-    "Depende de modelo, capacidade e estado (tela, bateria, câmeras, carcaça...). No simulador você vê uma faixa estimada com a composição dos custos — a confirmação vem da vistoria, e se o aparelho chegar como descrito, o preço é travado.",
-  ],
-  [
-    "Minha empresa tem vários aparelhos parados. Vocês compram lotes?",
-    "Sim. Para empresas com frotas ou estoque, trabalhamos com lotes: importação por planilha, pré-avaliação por aparelho, vistoria com laudo e certificado de apagamento. Fale com a gente no formulário B2B abaixo.",
-  ],
-];
-
-function MarqueeRow({ ariaHidden = false }: { ariaHidden?: boolean }) {
-  const items = [
-    "Venda seu aparelho",
-    "Compre seminovo",
-    "Troque com trade-in",
-    "Nota fiscal",
-    "Garantia inclusa",
-    "Economia circular",
-    "Recondicionado e testado",
-  ];
-  return (
-    <div className="marquee-track" aria-hidden={ariaHidden || undefined}>
-      {items.map((item) => (
-        <span key={item} className="marquee-item">
-          {item} <span aria-hidden="true">✳</span>
-        </span>
-      ))}
-    </div>
-  );
-}
 
 export default function HomePage() {
+  const verified = isPricesVerified();
   return (
-    <div className="landing landing-v2">
-      <LandingMotion />
-
-      {/* ---------- HERO ---------- */}
-      <section className="hero-section section-shell hero-v2" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <span className="eyebrow hero-badge">
-            <span className="status-dot" /> Recommerce brasileiro · Economia circular ↺
-          </span>
-          <h1 id="hero-title" className="hero-title">
-            Celular parado, <span>potencial em movimento.</span>
-          </h1>
-          <p>
-            Compramos, recondicionamos e vendemos eletrônicos seminovos e usados{" "}
-            <strong>com nota fiscal e garantia</strong>. Traga o aparelho da gaveta, saia com um
-            seminovo impecável — e dê uma segunda vida à tecnologia.
-          </p>
-          <div className="hero-actions">
-            <Link href="/simulador" className="action-primary">
-              Quanto vale meu aparelho? <span aria-hidden="true">↗</span>
-            </Link>
-            <a href="#comprar" className="action-secondary">
-              Ver seminovos <span aria-hidden="true">↓</span>
-            </a>
-          </div>
-          <div className="hero-trust" aria-label="Selos de confiança">
-            <span className="trust-chip">▤ Nota fiscal em toda venda</span>
-            <span className="trust-chip">✓ Garantia inclusa</span>
-            <span className="trust-chip">◎ Testado e recondicionado</span>
-            <span className="trust-chip">↺ Trade-in em minutos</span>
-          </div>
-          <p className="hero-footnote">
-            <span className="mini-stack" aria-hidden="true">
-              ↺
-            </span>
-            <span>
-              Bom demais para ficar na gaveta.
-              <br />
-              <strong>Compre · Venda · Troque seu próximo aparelho</strong>
-            </span>
-          </p>
-        </div>
-
+    <div className="overflow-x-clip">
+      {/* Hero: simples de entender em 10 segundos, mascote interagindo. */}
+      <section
+        className="relative bg-gradient-to-br from-mint-soft/70 via-cream to-honey-soft/60 dark:from-stone-900 dark:via-stone-950 dark:to-stone-950"
+        aria-labelledby="hero-title"
+      >
         <div
-          className="hero-visual"
-          aria-label="Aparelhos seminovos recondicionados pela Desengaveta"
-        >
-          <div className="hero-blob blob-a" aria-hidden="true" />
-          <div className="hero-blob blob-b" aria-hidden="true" />
-          <div className="orbit orbit-one" aria-hidden="true" />
-          <div className="orbit orbit-two orbit-spin" aria-hidden="true" />
+          aria-hidden="true"
+          className="dg-blob pointer-events-none absolute -right-28 -top-28 h-96 w-96 bg-mint-light/40 blur-3xl dark:bg-mint-dark/15"
+        />
+        <div
+          aria-hidden="true"
+          className="dg-blob pointer-events-none absolute -left-32 top-64 h-72 w-72 bg-honey-light/35 blur-3xl dark:bg-honey-dark/10"
+        />
+        <HeroFloaters />
+        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-12 md:grid-cols-[1.05fr_0.95fr] md:pt-20">
+          <div className="flex flex-col gap-5">
+            <span className="badge dg-rise self-start">{t.hero.badge}</span>
+            <h1
+              id="hero-title"
+              className="dg-rise dg-rise-1 text-4xl font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.4rem]"
+            >
+              Celular parado na gaveta? Ele vale{" "}
+              <span className="text-mint-dark dark:text-mint-light">mais</span> do
+              que você imagina.
+            </h1>
+            <p className="dg-rise dg-rise-2 max-w-xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.hero.subtitle}
+            </p>
+            {!verified && (
+              <p
+                role="note"
+                className="dg-rise dg-rise-2 max-w-xl rounded-2xl bg-white/80 px-4 py-3 text-sm font-semibold text-honey-dark ring-1 ring-honey-soft dark:bg-stone-900 dark:text-honey-light"
+              >
+                {t.hero.sampleNotice}
+              </p>
+            )}
+            <div className="dg-rise dg-rise-3 flex flex-wrap items-center gap-3">
+              <a
+                href="#contato"
+                className="btn-primary px-7 py-4 text-base"
+              >
+                {t.hero.ctaContact}
+              </a>
+              <a href="#como-funciona" className="btn-outline px-6 py-4 text-base">
+                {t.hero.ctaHow}
+              </a>
+              <Link
+                href="/simulador"
+                className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
+              >
+                {t.hero.ctaSimulator} →
+              </Link>
+            </div>
+            <ul className="dg-rise dg-rise-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-stone-600 dark:text-stone-300">
+              {t.hero.trust.map((item) => (
+                <li key={item} className="flex items-center gap-1.5">
+                  <span aria-hidden="true" className="text-mint-dark dark:text-mint-light">
+                    ✓
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <dl className="dg-rise dg-rise-3 grid max-w-xl grid-cols-4 gap-3" aria-label="Números da demonstração ao lado">
+              {[
+                { value: 48, label: "aparelhos no lote demo", tone: "text-mint-dark dark:text-mint-light" },
+                { value: 3, label: "ofertas disputando", tone: "text-honey-dark dark:text-honey-light" },
+                { value: 6, label: "passos até o certificado", tone: "text-mint-dark dark:text-mint-light" },
+                { value: 5, label: "grades no padrão aberto", tone: "text-honey-dark dark:text-honey-light" },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-2xl bg-white/80 px-3 py-3 text-center shadow-sm ring-1 ring-white dark:bg-stone-900/80 dark:ring-stone-700">
+                  <dd className={`text-2xl font-extrabold sm:text-3xl ${stat.tone}`}>
+                    <CountUp value={stat.value} />
+                  </dd>
+                  <dt className="mt-1 text-[11px] font-semibold leading-tight text-stone-500 dark:text-stone-400">{stat.label}</dt>
+                </div>
+              ))}
+            </dl>
+          </div>
 
-          <div className="phone-stage" data-tilt-group>
-            <div className="phone-mock phone-back" aria-hidden="true">
-              <span className="phone-notch" />
-              <span className="phone-screen-label">Galaxy S22</span>
-              <span className="grade-pill">G2 · Seminovo</span>
+          <div className="relative dg-rise dg-rise-2 pt-36 sm:pt-40">
+            <div className="absolute left-0 top-0 z-10 sm:left-4">
+              <MascotBuddy size={124} />
             </div>
-            <div className="product-window phone-front" data-tilt>
-              <div className="window-bar">
-                <span className="window-dots" aria-hidden="true">
-                  ● ● ●
-                </span>
-                <span>desengaveta / vitrine</span>
-                <span aria-hidden="true">↗</span>
-              </div>
-              <div className="product-content">
-                <div className="product-heading">
-                  <div>
-                    <span className="micro-label">PRONTO PRA UMA NOVA VIDA</span>
-                    <h2>iPhone 13 · 128 GB</h2>
-                  </div>
-                  <span className="demo-tag">GRADE G2</span>
-                </div>
-                <div className="product-metrics">
-                  <div>
-                    <span>Seminovo Desengaveta</span>
-                    <strong>R$ 2.849</strong>
-                  </div>
-                  <div>
-                    <span>Novo na loja</span>
-                    <strong className="old-price">R$ 3.899</strong>
-                  </div>
-                </div>
-                <div className="device-row">
-                  <span className="phone-icon" aria-hidden="true" />
-                  <div>
-                    <strong>Testado e recondicionado</strong>
-                    <span>Bateria, câmeras e tela verificadas</span>
-                  </div>
-                  <span className="grade-pill">✓ OK</span>
-                </div>
-                <div className="device-row">
-                  <span className="phone-icon lavender" aria-hidden="true" />
-                  <div>
-                    <strong>Nota fiscal + garantia</strong>
-                    <span>Dados apagados com certificado</span>
-                  </div>
-                  <span className="grade-pill">✓ Incluso</span>
-                </div>
-                <p className="preview-note">
-                  Vitrine ilustrativa · estoque e preços reais no atendimento
-                </p>
-              </div>
-            </div>
+            <LotDemoCard />
           </div>
-
-          <div className="sticker sticker-price" aria-hidden="true">
-            <span>Trade-in</span>
-            <strong>seu usado vale crédito!</strong>
-          </div>
-          <div className="sticker sticker-nf" aria-hidden="true">
-            <span>▤ Nota fiscal</span>
-            <strong>+ garantia ✓</strong>
-          </div>
-          <div className="floating-label">
-            <span className="status-dot" /> Aparelho testado item por item
-          </div>
-          <div className="mascot-note">
-            <Image
-              src="/brand/mascot.png"
-              alt="Mascote Desengaveta: uma gaveta sorridente com um celular"
-              width={110}
-              height={110}
-              priority
-            />
-            <div>
-              <strong>
-                Bom demais para
-                <br />
-                ficar na gaveta.
-              </strong>
-              <span>Vamos desengavetar?</span>
-            </div>
-            <a className="note-arrow" href="#vender" aria-label="Ir para vender meu aparelho">
-              ↗
-            </a>
-          </div>
-          <span className="visual-caption">
-            COMPRE · VENDA · TROQUE — A ECONOMIA CIRCULAR EM MOVIMENTO
-          </span>
         </div>
       </section>
 
-      {/* ---------- MARQUEE ---------- */}
+      {/* Faixa em movimento com a proposta em frases curtas. */}
       <div
-        className="marquee"
-        role="marquee"
-        aria-label="Compre, venda e troque com nota fiscal e garantia"
+        className="dg-marquee overflow-hidden bg-mint-dark py-3"
+        aria-label={t.marquee.join(". ")}
       >
-        <MarqueeRow />
-        <MarqueeRow ariaHidden />
+        <div className="dg-marquee-track" aria-hidden="true">
+          {[0, 1].map((copy) => (
+            <span key={copy} className="flex shrink-0 items-center">
+              {t.marquee.map((phrase) => (
+                <span
+                  key={`${copy}-${phrase}`}
+                  className="flex items-center gap-3 px-5 text-sm font-semibold text-white/95"
+                >
+                  <span className="h-2 w-2 rounded-full bg-honey-light" />
+                  {phrase}
+                </span>
+              ))}
+            </span>
+          ))}
+        </div>
       </div>
 
-      {/* ---------- DOIS CAMINHOS ---------- */}
-      <section
-        id="vender"
-        className="section-shell section-space paths-section"
-        aria-labelledby="paths-title"
-      >
-        <div className="section-intro reveal">
-          <span className="eyebrow">Dois jeitos de desengavetar</span>
-          <h2 id="paths-title">
-            Tem um aparelho parado?
-            <br />
-            <span>Ou quer um novo sem pagar preço de novo?</span>
-          </h2>
-        </div>
-
-        <div className="paths-grid">
-          <article className="path-card path-sell reveal">
-            <span className="path-kicker">QUERO VENDER / TROCAR</span>
-            <h3>Seu usado vale dinheiro — e crédito.</h3>
-            <ol className="path-steps">
-              {sellSteps.map((step, i) => (
-                <li key={step.title}>
-                  <span className="path-step-num">{i + 1}</span>
-                  <div>
-                    <strong>{step.title}</strong>
-                    <p>{step.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <Link href="/simulador" className="action-primary path-cta">
-              Simular meu aparelho <span aria-hidden="true">↗</span>
-            </Link>
-          </article>
-
-          <article className="path-card path-buy reveal" id="comprar">
-            <span className="path-kicker">QUERO COMPRAR UM SEMINOVO</span>
-            <h3>Preço de seminovo. Segurança de novo.</h3>
-            <ol className="path-steps">
-              {buySteps.map((step, i) => (
-                <li key={step.title}>
-                  <span className="path-step-num">{i + 1}</span>
-                  <div>
-                    <strong>{step.title}</strong>
-                    <p>{step.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <a href="#vitrine" className="action-secondary path-cta">
-              Ver aparelhos em destaque <span aria-hidden="true">↓</span>
-            </a>
-          </article>
-        </div>
-      </section>
-
-      {/* ---------- VITRINE ---------- */}
-      <section id="vitrine" className="showcase-section" aria-labelledby="showcase-title">
-        <div className="section-shell section-space-tight">
-          <div className="showcase-head reveal">
-            <div>
-              <span className="eyebrow">Vitrine Desengaveta</span>
-              <h2 id="showcase-title">
-                Seminovos em destaque,
-                <br />
-                <span>prontos pra próxima vida.</span>
-              </h2>
-            </div>
-            <p>
-              Recondicionados, classificados por grade e com garantia + nota fiscal. Grade explica o
-              preço: quanto melhor o estado, melhor o aparelho — e você sabe exatamente o que leva.
+      <div className="mx-auto flex max-w-6xl flex-col gap-24 px-4 py-20">
+        {/* O que fazemos, em 10 segundos */}
+        <section aria-labelledby="ten-seconds-title">
+          <Reveal>
+            <h2
+              id="ten-seconds-title"
+              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
+            >
+              {t.inTenSeconds.title}
+            </h2>
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.inTenSeconds.subtitle}
             </p>
-          </div>
-          <div className="showcase-grid">
-            {showcase.map((item) => (
-              <article className={`show-card reveal ${item.tone}`} key={item.name}>
-                <span className="show-tag">{item.tag}</span>
-                <div className="show-phone" aria-hidden="true">
-                  <span className="phone-notch" />
-                  <span className="show-phone-name">{item.name}</span>
-                </div>
-                <h3>{item.name}</h3>
-                <p className="show-spec">{item.spec}</p>
-                <p className="show-price">
-                  <strong>{item.price}</strong>
-                  {item.old !== "—" && <span> {item.old}</span>}
-                </p>
-                <p className="show-badges">
-                  <span>▤ NF</span>
-                  <span>✓ Garantia</span>
-                  <span>↺ Trade-in</span>
-                </p>
-                <a href="#lista-de-espera" className="show-cta">
-                  Quero esse <span aria-hidden="true">↗</span>
-                </a>
-              </article>
+          </Reveal>
+          <div className="mt-9 grid gap-5 md:grid-cols-3">
+            {t.inTenSeconds.items.map((item, i) => (
+              <Reveal key={item.title} delay={i * 120}>
+                <article className={`card dg-lift h-full ${AUDIENCE_TONES[i % AUDIENCE_TONES.length]}`}>
+                  <p className="badge">{item.tone}</p>
+                  <h3 className="mt-4 text-xl font-bold">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                    {item.text}
+                  </p>
+                </article>
+              </Reveal>
             ))}
           </div>
-          <p className="showcase-note reveal">
-            Vitrine ilustrativa de demonstração · O estoque real e os preços do dia são confirmados
-            no atendimento. Grade G1 (excelente) a G5 (para peças) — critério aberto e auditável.
-          </p>
-        </div>
-      </section>
+        </section>
 
-      {/* ---------- CONFIANÇA ---------- */}
-      <section className="section-shell section-space" aria-labelledby="trust-title">
-        <div className="section-intro reveal">
-          <span className="eyebrow">Por que Desengaveta</span>
-          <h2 id="trust-title">
-            Seminovo bom é seminovo
-            <br />
-            <span>com procedência.</span>
-          </h2>
-          <p>
-            Comprar usado não precisa ser aposta. A gente assume o meio do caminho: avaliamos com
-            critério aberto, recondicionamos com padrão técnico e só vendemos com documento e
-            garantia.
-          </p>
-        </div>
-        <div className="trust-grid">
-          {trustItems.map((item) => (
-            <article className="trust-card reveal" key={item.title}>
-              <span className="trust-icon" aria-hidden="true">
-                {item.icon === "shield" ? (
-                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path
-                      d="M12 2l8 3v6c0 5-3.5 9.3-8 11-4.5-1.7-8-6-8-11V5l8-3z"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                    />
-                    <path
-                      d="M8.5 12l2.5 2.5 4.5-4.5"
+        {/* Produtos */}
+        <section id="produtos" aria-labelledby="products-title" className="scroll-mt-24">
+          <Reveal>
+            <h2
+              id="products-title"
+              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
+            >
+              {t.products.title}
+            </h2>
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.products.subtitle}
+            </p>
+          </Reveal>
+          <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {t.products.items.map((product, i) => (
+              <Reveal key={product.name} delay={(i % 3) * 120}>
+                <article className="card dg-lift group h-full">
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 ${PRODUCT_TONES[i % PRODUCT_TONES.length].icon}`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="h-6 w-6"
+                      fill="none"
                       stroke="currentColor"
                       strokeWidth="1.8"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  item.icon
-                )}
-              </span>
-              <h3>{item.title}</h3>
-              <p>{item.text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* ---------- ECONOMIA CIRCULAR ---------- */}
-      <section className="process-section impact-section" aria-labelledby="impact-title">
-        <div className="section-shell section-space">
-          <div className="impact-grid">
-            <div className="impact-copy reveal">
-              <span className="eyebrow">Economia circular, na prática</span>
-              <h2 id="impact-title">
-                Cada aparelho que volta
-                <br />
-                <span>é um que não vira lixo.</span>
-              </h2>
-              <p>
-                O Brasil descarta milhões de celulares por ano — muitos funcionais, só esquecidos na
-                gaveta. Comprar, recondicionar e revender seminovos mantém o aparelho girando, poupa
-                recursos e barateia o acesso à tecnologia.
-              </p>
-              <div className="loop-list">
-                {loopSteps.map((step, i) => (
-                  <div className="loop-item" key={step.title}>
-                    <span className="loop-num">{i + 1}</span>
-                    <div>
-                      <h3>{step.title}</h3>
-                      <p>{step.text}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div
-              className="impact-visual reveal"
-              aria-label="Ciclo circular do aparelho Desengaveta"
-            >
-              <div className="loop-ring" aria-hidden="true">
-                <svg viewBox="0 0 200 200" className="loop-svg">
-                  <circle
-                    cx="100"
-                    cy="100"
-                    r="84"
-                    fill="none"
-                    stroke="#ffffff22"
-                    strokeWidth="2"
-                    strokeDasharray="6 8"
-                  />
-                  <circle
-                    cx="100"
-                    cy="100"
-                    r="84"
-                    fill="none"
-                    stroke="#b7e26b"
-                    strokeWidth="2.5"
-                    strokeDasharray="120 408"
-                    strokeLinecap="round"
-                    className="loop-arc"
-                  />
-                </svg>
-                <span className="loop-center">
-                  <span className="loop-spin" aria-hidden="true">
-                    ↺
+                    >
+                      <path d={PRODUCT_ICONS[i % PRODUCT_ICONS.length]} />
+                    </svg>
                   </span>
-                  <strong>2ª vida</strong>
-                  <small>do aparelho</small>
-                </span>
-                <span className="loop-dot dot-1" aria-hidden="true" />
-                <span className="loop-dot dot-2" aria-hidden="true" />
-                <span className="loop-dot dot-3" aria-hidden="true" />
-              </div>
-              <div className="impact-stats">
-                <div className="impact-stat">
-                  <strong>
-                    <span data-count="87">87</span>
-                  </strong>
-                  <span>itens testados na vistoria</span>
-                </div>
-                <div className="impact-stat">
-                  <strong>
-                    G<span data-count="1">1</span>–G<span data-count="5">5</span>
-                  </strong>
-                  <span>grades abertas por aparelho</span>
-                </div>
-                <div className="impact-stat">
-                  <strong>
-                    <span data-count="100">100</span>%
-                  </strong>
-                  <span>das vendas com NF + garantia</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- DEPOIMENTOS (marquee) ---------- */}
-      <section className="reviews-section" aria-labelledby="reviews-title">
-        <div className="section-shell">
-          <div className="section-intro reveal">
-            <span className="eyebrow">Quem desengavetou</span>
-            <h2 id="reviews-title">
-              Histórias de quem <span>já girou o ciclo.</span>
-            </h2>
-          </div>
-        </div>
-        <div className="reviews-marquee">
-          <div className="reviews-track">
-            {testimonials.map((t) => (
-              <figure className="review-card" key={t.name}>
-                <span className="review-stars" aria-label="Avaliação 5 de 5">
-                  ★★★★★
-                </span>
-                <blockquote>“{t.text}”</blockquote>
-                <figcaption>{t.name}</figcaption>
-              </figure>
+                  <h3 className="mt-4 text-lg font-bold">{product.name}</h3>
+                  <p className={`text-xs font-bold uppercase tracking-wide ${PRODUCT_TONES[i % PRODUCT_TONES.length].tag}`}>
+                    {product.tag}
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                    {product.text}
+                  </p>
+                </article>
+              </Reveal>
             ))}
-            {testimonials.map((t) => (
-              <figure className="review-card" aria-hidden="true" key={`${t.name}-bis`}>
-                <span className="review-stars">★★★★★</span>
-                <blockquote>“{t.text}”</blockquote>
-                <figcaption>{t.name}</figcaption>
-              </figure>
-            ))}
+            <Reveal delay={240}>
+              <article className="dg-lift flex h-full flex-col justify-between gap-4 rounded-3xl bg-mint-dark p-6 text-white shadow-lg shadow-mint/20">
+                <div>
+                  <h3 className="text-lg font-bold">Não sabe por onde começar?</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-white/90">
+                    Conta pra gente o que você tem parado aí. A gente indica o
+                    caminho — sem compromisso e sem cadastro.
+                  </p>
+                </div>
+                <a
+                  href="#contato"
+                  className="btn self-start bg-white font-semibold text-mint-dark hover:bg-mint-soft"
+                >
+                  {t.hero.ctaContact}
+                </a>
+              </article>
+            </Reveal>
           </div>
-        </div>
-        <p className="section-shell reviews-note">
-          Histórias ilustrativas de demonstração · Em breve, avaliações verificadas de clientes.
-        </p>
-      </section>
+        </section>
 
-      {/* ---------- INSTAGRAM ---------- */}
-      <section
-        id="instagram"
-        className="section-shell section-space insta-section"
-        aria-labelledby="insta-title"
-      >
-        <div className="insta-head reveal">
-          <div>
-            <span className="eyebrow">No Instagram também</span>
-            <h2 id="insta-title">
-              {INSTAGRAM_LABEL} <span>no seu feed.</span>
+        {/* Fluxo animado do lote */}
+        <section id="como-funciona" aria-labelledby="flow-title" className="scroll-mt-24">
+          <Reveal>
+            <h2 id="flow-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {t.flow.title}
             </h2>
-            <p>
-              Bastidores do recondicionamento, aparelhos que chegam e saem, dicas para dar vida
-              longa ao seu celular e as melhores ofertas de seminovos — tudo no nosso Instagram.
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.flow.subtitle}
             </p>
-          </div>
-          <a href={instagramUrl} target="_blank" rel="noreferrer" className="insta-follow">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect
-                x="2.5"
-                y="2.5"
-                width="19"
-                height="19"
-                rx="5.5"
-                stroke="currentColor"
-                strokeWidth="2"
+          </Reveal>
+          <Reveal delay={120}>
+            <AnimatedFlow />
+          </Reveal>
+        </section>
+
+        {/* Cotação transparente */}
+        <section aria-labelledby="quote-title">
+          <Reveal>
+            <h2 id="quote-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {t.quote.title}
+            </h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.quote.subtitle}
+            </p>
+          </Reveal>
+          <div className="mt-9 grid items-start gap-5 md:grid-cols-2">
+            <Reveal>
+              <CostBreakdown
+                verified={verified}
+                breakdown={{
+                  resaleExpected: 1920,
+                  logistics: 35,
+                  expectedRepair: 0,
+                  warranty: 58,
+                  taxes: 115,
+                  margin: 230,
+                  offered: 1482,
+                }}
               />
-              <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2" />
-              <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
-            </svg>
-            Seguir {INSTAGRAM_LABEL} <span aria-hidden="true">↗</span>
-          </a>
-        </div>
-        <div className="insta-grid">
-          {instaTiles.map((tile) => (
-            <a
-              key={tile.title}
-              href={instagramUrl}
-              target="_blank"
-              rel="noreferrer"
-              className={`insta-tile ${tile.tone} reveal`}
-              aria-label={`${tile.title} — ver no Instagram ${INSTAGRAM_LABEL}`}
-            >
-              <span className="insta-tile-emoji" aria-hidden="true">
-                {tile.emoji}
-              </span>
-              <strong>{tile.title}</strong>
-              <span className="insta-tile-handle">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <rect
-                    x="2.5"
-                    y="2.5"
-                    width="19"
-                    height="19"
-                    rx="5.5"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                  />
-                  <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2.2" />
-                </svg>
-                {INSTAGRAM_LABEL}
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
-
-      {/* ---------- EMPRESAS / B2B ---------- */}
-      <section id="empresas" className="section-shell">
-        <div className="open-banner b2b-banner reveal">
-          <div>
-            <span className="eyebrow">Para empresas · Lotes e frotas</span>
-            <h2>Sua empresa tem celulares parados?</h2>
-            <p>
-              Troca de frota, aparelhos de ex-funcionários ou estoque: envie um lote, receba
-              pré-avaliação transparente por aparelho e certificado de apagamento de dados.
-            </p>
+            </Reveal>
+            <Reveal delay={120}>
+              <div className="card dg-lift flex flex-col gap-3">
+                <h3 className="text-lg font-bold">Exemplo ilustrativo</h3>
+                <p className="text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                  Um aparelho com revenda esperada de R$ 1.920, em bom estado, chega a
+                  uma oferta de R$ 1.482 depois de descontar logística, garantia,
+                  impostos e margem. Os números exatos dependem do modelo, da grade
+                  e da tabela de preços vigente — e aparecem no simulador.
+                </p>
+                <p className="rounded-2xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint-dark dark:bg-mint-dark/20 dark:text-mint-light">
+                  Igual ou melhor que o declarado, o preço não cai. Pior, cada
+                  desconto vem itemizado — nunca abaixo do piso.
+                </p>
+                <Link href="/simulador" className="btn-primary self-start">
+                  {t.hero.ctaSimulator}
+                </Link>
+              </div>
+            </Reveal>
           </div>
-          <div className="b2b-banner-actions">
-            <Link href="/empresas" className="action-primary">
-              Para empresas <span aria-hidden="true">↗</span>
-            </Link>
-            <a href="#interesse-b2b" className="action-secondary">
-              Falar com a Desengaveta <span aria-hidden="true">↓</span>
-            </a>
-          </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ---------- CONTATO B2B ---------- */}
-      <section id="interesse-b2b" className="section-shell section-space contact-section">
-        <div className="contact-copy">
-          <span className="eyebrow">
-            <span className="status-dot" /> Vamos construir o próximo ciclo
-          </span>
-          <h2>
-            Sua operação.
-            <br />
-            Nossa próxima
-            <br />
-            <span>boa conversa.</span>
-          </h2>
-          <p>
-            Trabalha com recompra, revenda ou gestão de frotas? Conte como sua empresa opera e vamos
-            explorar um piloto juntos.
-          </p>
-          <div className="contact-detail">
-            <span aria-hidden="true">↗</span>
-            <p>
-              Um primeiro contato para entender o seu cenário.
-              <br />
-              <strong>Sem compromisso de contratação.</strong>
-            </p>
-          </div>
-          <a href={instagramUrl} target="_blank" rel="noreferrer" className="contact-insta">
-            Prefere Instagram? <strong>{INSTAGRAM_LABEL} ↗</strong>
-          </a>
-        </div>
-        <LeadForm kind="b2b" />
-      </section>
-
-      {/* ---------- FAQ ---------- */}
-      <section id="faq" className="section-shell faq-section">
-        <div>
-          <span className="eyebrow">Tudo às claras</span>
-          <h2>Vale perguntar.</h2>
-        </div>
-        <div>
-          {questions.map(([q, a]) => (
-            <details key={q}>
-              <summary>
-                {q}
-                <span aria-hidden="true">+</span>
-              </summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      {/* ---------- LISTA DE ESPERA / CONSUMIDOR ---------- */}
-      <section className="section-shell consumer-section" aria-labelledby="consumer-title">
-        <div>
-          <span className="eyebrow">Tem um celular na gaveta?</span>
-          <h2 id="consumer-title">O próximo ciclo também é seu.</h2>
-          <p>
-            Simule quanto vale seu aparelho agora ou entre na lista para ser avisado da vitrine de
-            seminovos com garantia e nota fiscal.
-          </p>
-        </div>
-        <div className="consumer-actions">
-          <Link href="/simulador" className="action-secondary">
-            Simular minha cotação ↗
-          </Link>
-          <a href={instagramUrl} target="_blank" rel="noreferrer" className="text-link">
-            Acompanhar no Instagram {INSTAGRAM_LABEL} <span aria-hidden="true">↗</span>
-          </a>
-        </div>
-        <div id="lista-de-espera">
-          <LeadForm kind="waitlist" />
-        </div>
-      </section>
-
-      {/* ---------- STICKY CTA MOBILE ---------- */}
-      <nav className="sticky-cta" aria-label="Ações rápidas">
-        <Link href="/simulador" className="sticky-cta-main">
-          Quanto vale meu aparelho? <span aria-hidden="true">↗</span>
-        </Link>
-        <a
-          href={instagramUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="sticky-cta-icon"
-          aria-label={`Instagram ${INSTAGRAM_LABEL}`}
+        {/* Para empresas — tom formal e confiável */}
+        <section
+          id="empresas"
+          aria-labelledby="biz-title"
+          className="scroll-mt-24 rounded-[2rem] bg-gradient-to-br from-mint-soft/80 to-honey-soft/50 p-8 ring-1 ring-mint-light/70 dark:from-mint-dark/20 dark:to-stone-900 dark:ring-stone-700 sm:p-10"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect
-              x="2.5"
-              y="2.5"
-              width="19"
-              height="19"
-              rx="5.5"
-              stroke="currentColor"
-              strokeWidth="2"
-            />
-            <circle cx="12" cy="12" r="4.2" stroke="currentColor" strokeWidth="2" />
-            <circle cx="17.4" cy="6.6" r="1.3" fill="currentColor" />
-          </svg>
-        </a>
-        <a href="#vender" className="sticky-cta-icon" aria-label="Vender ou trocar meu aparelho">
-          ↺
-        </a>
-      </nav>
+          <Reveal>
+            <h2 id="biz-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {t.business.title}
+            </h2>
+            <p className="mt-3 max-w-2xl leading-relaxed text-stone-700 dark:text-stone-200">
+              {t.business.subtitle}
+            </p>
+            <ul className="mt-7 grid gap-3 sm:grid-cols-2">
+              {t.business.points.map((point) => (
+                <li
+                  key={point}
+                  className="flex gap-2 rounded-2xl bg-white/80 px-4 py-3 text-sm font-medium dark:bg-stone-900/70"
+                >
+                  <span aria-hidden="true" className="text-mint-dark dark:text-mint-light">
+                    ✓
+                  </span>
+                  {point}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 text-sm text-stone-600 dark:text-stone-300">
+              {t.business.note}
+            </p>
+            <a href="#contato" className="btn-primary mt-6 px-7 py-4">
+              {t.business.cta}
+            </a>
+          </Reveal>
+        </section>
+
+        {/* Quem ganha */}
+        <section aria-labelledby="audiences-title">
+          <Reveal>
+            <h2
+              id="audiences-title"
+              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
+            >
+              {t.audiences.title}
+            </h2>
+          </Reveal>
+          <div className="mt-9 grid gap-5 md:grid-cols-3">
+            {t.audiences.items.map((item, i) => (
+              <Reveal key={item.title} delay={i * 120}>
+                <article className={`card dg-lift flex h-full flex-col gap-3 ${AUDIENCE_TONES[i % AUDIENCE_TONES.length]}`}>
+                  <h3 className="text-lg font-bold">{item.title}</h3>
+                  <p className="flex-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                    {item.text}
+                  </p>
+                  <a
+                    href="#contato"
+                    className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
+                  >
+                    {item.cta} →
+                  </a>
+                </article>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+
+        {/* Código aberto */}
+        <section id="codigo-aberto" aria-labelledby="oss-title" className="scroll-mt-24">
+          <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
+            <Reveal>
+              <h2 id="oss-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+                {t.openSource.title}
+              </h2>
+              <p className="mt-3 max-w-2xl leading-relaxed text-stone-600 dark:text-stone-300">
+                {t.openSource.text}
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                {[t.openSource.spec, t.openSource.engine, t.openSource.workflow].map(
+                  (item, i) => (
+                    <span
+                      key={item}
+                      className={`badge px-4 py-2 text-sm ${
+                        [
+                          "bg-mint-soft text-mint-dark dark:bg-mint-dark/30 dark:text-mint-light",
+                          "bg-honey-soft text-honey-dark dark:bg-stone-800 dark:text-honey-light",
+                          "bg-sage-soft text-mint-dark dark:bg-stone-800 dark:text-mint-light",
+                        ][i]
+                      }`}
+                    >
+                      {item}
+                    </span>
+                  ),
+                )}
+              </div>
+              <a
+                href="https://github.com/rhenanteix/desengaveta"
+                target="_blank"
+                rel="noreferrer"
+                className="btn-outline mt-7"
+              >
+                {t.openSource.cta} — {b2bBrand.name}
+              </a>
+            </Reveal>
+            <Reveal delay={150}>
+              <div className="relative mx-auto w-44 sm:w-52">
+                <div
+                  aria-hidden="true"
+                  className="dg-spin-slow absolute -inset-3 rounded-full border-2 border-dashed border-honey-light/70 dark:border-stone-700"
+                />
+                <div className="dg-bob relative overflow-hidden rounded-[2rem] shadow-lg ring-1 ring-honey-soft">
+                  <Mascot size={208} />
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* Contato + newsletter — sem login, sem cadastro */}
+        <section id="contato" aria-labelledby="contact-title" className="scroll-mt-24 rounded-[2rem] bg-gradient-to-br from-honey-soft/70 to-cream p-6 ring-1 ring-honey-soft dark:from-stone-900 dark:to-stone-900 dark:ring-stone-700 sm:p-10">
+          <Reveal>
+            <h2
+              id="contact-title"
+              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
+            >
+              {t.contact.title}
+            </h2>
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+              {t.contact.subtitle}
+            </p>
+          </Reveal>
+          <div className="mt-9 grid items-start gap-6 md:grid-cols-2">
+            <Reveal>
+              <div id="interesse-b2b" className="scroll-mt-24">
+                <LeadForm kind="contact" />
+              </div>
+            </Reveal>
+            <Reveal delay={120}>
+              <div className="flex flex-col gap-6">
+                <div id="newsletter" className="scroll-mt-24">
+                  <LeadForm kind="newsletter" />
+                </div>
+                <div className="card flex items-center gap-4">
+                  <div className="dg-bob w-20 shrink-0 overflow-hidden rounded-3xl ring-1 ring-honey-soft">
+                    <Mascot size={80} alt="" />
+                  </div>
+                  <p className="text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                    {t.contact.newsletterText} E se tiver um celular parado em
+                    casa,{" "}
+                    <Link
+                      href="/simulador"
+                      className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
+                    >
+                      simula aqui rapidinho
+                    </Link>
+                    .
+                  </p>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24">
+          <Reveal>
+            <h2 id="faq-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {t.faq.title}
+            </h2>
+          </Reveal>
+          <div className="mt-9 flex flex-col gap-4">
+            {t.faq.items.map((item, i) => (
+              <Reveal key={item.q} delay={Math.min(i, 3) * 80}>
+                <details className="card dg-lift group">
+                  <summary className="cursor-pointer list-none font-semibold marker:hidden">
+                    {item.q}
+                    <span
+                      aria-hidden="true"
+                      className="float-right text-mint-dark transition-transform group-open:rotate-45 dark:text-mint-light"
+                    >
+                      +
+                    </span>
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                    {item.a}
+                  </p>
+                </details>
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

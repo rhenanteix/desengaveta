@@ -1,7 +1,8 @@
 // Leitura das tabelas de preço e da configuração de precificação.
-// Preço é configuração, nunca código: tudo vem de data/*.sample.json
-// (versionados). PRICE_DATA_VERIFIED=true só depois de substituir a base
-// por dados reais verificados.
+// Preço é configuração, nunca código. Base real: data/prices.json, gerada
+// por `pnpm prices:import` a partir de coleta com fonte/data/coletor/
+// revisão por registro (ver docs/price-data.md). Sem ela, cai para
+// data/prices.sample.json (valores de exemplo).
 import fs from "fs";
 import path from "path";
 import {
@@ -20,12 +21,27 @@ export interface PriceModel {
   resale_expected_brl: Record<Grade, number>;
 }
 
+export interface PriceProvenance {
+  brand: string;
+  model: string;
+  storage_gb: number;
+  grade: Grade;
+  resale_expected_brl: number;
+  source: string;
+  collected_at: string;
+  collected_by: string;
+  review_status: "draft" | "in_review" | "approved" | "rejected";
+  reviewed_by?: string;
+  notes?: string;
+}
+
 export interface PricesData {
   version: string;
   source: string;
   verified: boolean;
   currency: string;
   models: PriceModel[];
+  provenance?: PriceProvenance[];
 }
 
 export interface PricingConfig {
@@ -136,14 +152,19 @@ function readJson<T>(file: string, fallback: T): T {
 }
 
 export function loadPrices(): PricesData {
-  // Fase 3.2: a tabela em uso é a VERSÃO ATIVA do registro
-  // (data/price-table-versions.json), com a flag `verified` DERIVADA
-  // (PUBLISHED + revisor humano). Sem versão legível, cai para a amostra.
+  // Prioridade reconciliada (PR #4 + Fase 3.2):
+  // 1. versão ativa do registro, quando não é a amostra;
+  // 2. base real data/prices.json (importada com proveniência);
+  // 3. versão ativa do registro (amostra, hoje) / fallback de exemplo.
   try {
     const { data } = loadActivePrices();
+    if (data && data.models.length > 0 && data.source !== "sample") return data;
+    const real = readJson<PricesData | null>("prices.json", null);
+    if (real && Array.isArray(real.models) && real.models.length > 0) return real;
     if (data && data.models.length > 0) return data;
   } catch {
-    /* fallback abaixo */
+    const real = readJson<PricesData | null>("prices.json", null);
+    if (real && Array.isArray(real.models) && real.models.length > 0) return real;
   }
   return readJson<PricesData>("prices.sample.json", FALLBACK_PRICES);
 }
@@ -153,14 +174,25 @@ export function loadPricingConfig(): PricingConfig {
 }
 
 /**
- * Flag DERIVADA (Fase 3.2): true somente quando a versão de tabela ativa
- * está PUBLISHED e revisada por humano (ver deriveVerified). A variável
- * PRICE_DATA_VERIFIED=false continua como kill-switch; =true sozinha
- * nunca verifica nada.
+ * Flag verificada — condições ACUMULADAS das duas frentes (PR #4 + Fase 3.2):
+ * 1. PRICE_DATA_VERIFIED=true no ambiente (ato humano explícito; o padrão
+ *    "false" é kill-switch e também NÃO verifica);
+ * 2. a versão ativa do registro está PUBLISHED e revisada (derivada);
+ * 3. a base carregada declara verified=true e source != "sample";
+ * 4. havendo proveniência por registro, todos estão approved com revisor.
+ * Ligar a variável sozinha NÃO tira o aviso de "valores de exemplo".
  */
-export function isPricesVerified(): boolean {
+export function isPricesVerified(prices: PricesData = loadPrices()): boolean {
+  if (process.env.PRICE_DATA_VERIFIED !== "true") return false;
   const meta = getActivePriceVersion(loadPriceTableRegistry());
-  return deriveVerified(meta);
+  if (!deriveVerified(meta)) return false;
+  if (!prices.verified || prices.source === "sample") return false;
+  if (prices.provenance && prices.provenance.length > 0) {
+    return prices.provenance.every(
+      (p) => p.review_status === "approved" && Boolean(p.reviewed_by),
+    );
+  }
+  return true;
 }
 
 export function listBrands(prices: PricesData): string[] {

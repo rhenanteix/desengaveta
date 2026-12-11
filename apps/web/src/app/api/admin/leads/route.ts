@@ -32,9 +32,11 @@ export async function GET(req: Request) {
         phone: l.phone ?? l.whatsapp ?? "",
         model: l.model ?? "",
         quantity: l.quantity ?? "",
+        audience: l.audience ?? "",
+        notes: l.notes ?? "",
         createdAt: l.createdAt,
       })),
-      ["id", "kind", "name", "company", "email", "phone", "model", "quantity", "createdAt"],
+      ["id", "kind", "name", "company", "email", "phone", "model", "quantity", "audience", "notes", "createdAt"],
     );
     return new Response(csv, {
       headers: {

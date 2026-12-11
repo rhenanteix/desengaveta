@@ -21,13 +21,14 @@ Staging e production têm conjuntos separados das mesmas variáveis.
 | Variável | Obrigatória | Observação |
 | --- | --- | --- |
 | `APP_ENV` | sim | `staging` ou `production` (guarda do restore-drill e logs). |
-| `DATABASE_URL` | sim | Postgres do ambiente, com SSL quando o provedor exigir. |
+| `DATABASE_URL` | sim | Postgres do ambiente; com ela, o web persiste snapshot em `app_state` (ADR 0010). |
+| `DATABASE_SSL` | conforme provedor | `true` quando o Postgres gerenciado exigir SSL (migrations e runtime). |
 | `NEXTAUTH_URL` | sim | URL pública do ambiente. |
 | `NEXTAUTH_SECRET` | sim | Segredo aleatório longo por ambiente. |
 | `ADMIN_EMAIL` | sim | Administrador inicial. |
 | `MAINTENANCE_MODE` | não | `true` → tudo (exceto `/api/health` e `/api/ready`) responde 503. |
 | `FEATURE_PILOT_ROUNDS`, `FEATURE_PRICE_VERSIONS`, `FEATURE_SYNTHETIC_DEMO` | não | Flags do piloto (padrão: ligados). |
-| `PRICE_DATA_VERIFIED` | não | Kill-switch: `false` força "valores de exemplo". A flag verificada é **derivada** da versão ativa publicada/revisada — ver `docs/pilot/price-data-guide.md`. |
+| `PRICE_DATA_VERIFIED` | não | Exige `true` **e** versão ativa publicada/revisada + base verificada com proveniência (condições acumuladas). Qualquer outro caso: "valores de exemplo". Ver `docs/pilot/price-data-guide.md`. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | sim (prod) | E-mail transacional com remetente verificado. |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | sim | Bucket do ambiente. |
 | `RETENTION_DAYS` | não | Padrão 365 (requer revisão jurídica). |
@@ -109,11 +110,18 @@ destrutivas.
 
 ## Limitações conhecidas (honestidade)
 
-- O app web ainda roda sobre o **store em memória** quando não há banco
-  ligado (fallback de dev/teste, ADR 0003/0007): reiniciar zera lotes/leads.
-  O caminho de produção é ligar o web ao Postgres (`packages/db`, já com
-  schema/migrations da Fase 3) — **pendência explícita antes do piloto com
-  dados reais em produção** (ver `docs/STATUS.md`).
+- **Persistência (PR #4, reconciliada):** com `DATABASE_URL`, o web persiste
+  o snapshot do store+sessões na tabela `app_state` via Drizzle (autosave),
+  além do espelho relacional de leads — reiniciar/redeployar não apaga mais
+  (provado com Postgres real + restart). Sem `DATABASE_URL`, modo memória de
+  demo (fallback dev/teste). O snapshot assume **uma instância ativa**
+  (ADR 0010): antes do piloto com lotes reais em produção, ou migração
+  relacional completa ou instância única (container).
 - As rotas admin de importação de preços persistem em `data/` (container);
   em serverless isso é efêmero — o caminho definitivo é `price_entries` no
   banco + arquivo revisado em PR.
+- Publicação: `vercel.json` na raiz já traz install/build do monorepo;
+  conferir `/api/health` com `"persistence":"postgres"` após o deploy e
+  fazer smoke de lead (enviar contato, redeployar, confirmar no admin).
+  Em Postgres gerenciado, migrations com `DATABASE_SSL=true` quando o
+  provedor exigir SSL.
