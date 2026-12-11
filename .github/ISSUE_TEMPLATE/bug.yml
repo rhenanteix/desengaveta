@@ -1,0 +1,28 @@
+name: Bug
+description: Reportar um problema no Desengaveta / Aferi
+title: "[bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o comportamento errado e o esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Ambiente
+      description: "Ex.: local (docker-compose), Vercel, Node 20, navegador."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs ou capturas (sem dados pessoais)
+      description: Não inclua IMEI, e-mails, senhas ou dados de terceiros.
