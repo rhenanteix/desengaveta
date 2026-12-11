@@ -27,7 +27,7 @@
     "db:migrate": "pnpm --filter @desengaveta/db migrate",
     "db:seed": "pnpm --filter @desengaveta/db seed",
     "db:up": "docker compose up -d",
-    "demo": "tsx scripts/demo.ts",
+    "demo": "pnpm --filter @desengaveta/spec --filter @desengaveta/engine --filter @desengaveta/workflow --filter @desengaveta/integrations build && tsx scripts/demo.ts",
     "dev": "pnpm --filter @desengaveta/web dev",
     "format": "prettier --write .",
     "lint": "eslint .",
