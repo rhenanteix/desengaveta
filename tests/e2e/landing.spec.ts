@@ -8,7 +8,7 @@ test("landing sem vitrine: posicionamento, sem login, contato no celular", async
   isMobile,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("vale mais");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("quanto vale");
   // Frase-guia do posicionamento visível na landing.
   await expect(page.getByText(/não compramos nem vendemos/i).first()).toBeVisible();
   // Nenhuma promoção de login/cadastro na landing.
@@ -50,6 +50,6 @@ test("preferência por movimento reduzido mantém o conteúdo acessível", async
       .first()
       .evaluate((el) => getComputedStyle(el).animationName),
   ).toBe("none");
-  await page.locator("summary").filter({ hasText: "Vocês compram o meu lote?" }).click();
+  await page.getByRole("button", { name: /vocês compram o meu lote\?/i }).click();
   await expect(page.getByText(/Nós não compramos celulares/)).toBeVisible();
 });

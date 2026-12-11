@@ -12,6 +12,7 @@ import { t } from "@/lib/i18n";
 
 const links = [
   { label: t.nav.howItWorks, href: "/#como-funciona" },
+  { label: t.nav.grading, href: "/#grading" },
   { label: t.nav.business, href: "/#empresas" },
   { label: t.nav.simulator, href: "/simulador" },
   { label: t.nav.openSource, href: "/#codigo-aberto" },
@@ -28,11 +29,11 @@ export default function Header() {
     }
   })();
   return (
-    <header className="sticky top-0 z-40 border-b border-honey-soft bg-cream/90 backdrop-blur dark:border-stone-700 dark:bg-stone-900/90">
-      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-mint to-honey" />
+    <header className="sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur transition-colors dark:border-stone-700 dark:bg-stone-900/90">
+      <div aria-hidden="true" className="h-0.5 bg-gradient-to-r from-forest to-amber2" />
       <a
         href="#conteudo"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-mint-dark focus:px-4 focus:py-2 focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-forest focus:px-4 focus:py-2 focus:text-white"
       >
         Pular para o conteúdo
       </a>
@@ -90,10 +91,10 @@ export default function Header() {
             <span className="hidden xl:inline">{instaHandle}</span>
           </a>
           <Link
-            href="/#contato"
+            href="/simulador"
             className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4"
           >
-            {t.nav.contact}
+            Simular / Enviar lote
           </Link>
           <button
             type="button"
@@ -126,9 +127,16 @@ export default function Header() {
               {link.label}
             </Link>
           ))}
+          <Link
+            href="/simulador"
+            className="rounded-xl px-3 py-2 font-medium hover:bg-forest-soft dark:hover:bg-stone-800"
+            onClick={() => setOpen(false)}
+          >
+            Simular / Enviar lote
+          </Link>
           <a
             href="/#contato"
-            className="rounded-xl px-3 py-2 font-medium hover:bg-mint-soft dark:hover:bg-stone-800"
+            className="rounded-xl px-3 py-2 font-medium hover:bg-forest-soft dark:hover:bg-stone-800"
             onClick={() => setOpen(false)}
           >
             {t.nav.contact}

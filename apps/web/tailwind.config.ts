@@ -6,20 +6,38 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Paleta v4: equilíbrio v2/v3 — verde e mel principais, coral/
-        // violeta/azul só como acentos pontuais, saturação reduzida.
-        // Tons escuros mantêm contraste AA.
+        // Design system 2026 (repaginação): editorial quente + verde floresta.
+        // Os nomes históricos (mint/honey/cream/ink) são mantidos para não
+        // quebrar as telas internas; os valores seguem a nova paleta.
+        forest: {
+          DEFAULT: "#0F4C3A",
+          dark: "#0B392B",
+          soft: "#E6F2ED",
+        },
+        success: "#157347",
+        amber2: {
+          DEFAULT: "#C87D16",
+          dark: "#9A5F0E",
+          soft: "#FDF4E6",
+        },
+        paper: "#EFECE4",
+        line: {
+          DEFAULT: "#E4E0D5",
+          strong: "#C8C2B2",
+        },
+        inksoft: "#4A5550",
+        muted: "#6E7A74",
         honey: {
-          DEFAULT: "#C68A45",
-          dark: "#8A5518",
+          DEFAULT: "#C87D16",
+          dark: "#9A5F0E",
           light: "#E7C69C",
-          soft: "#F4E7D3",
+          soft: "#FDF4E6",
         },
         mint: {
-          DEFAULT: "#3E9A78",
-          dark: "#1E6B4F",
+          DEFAULT: "#157347",
+          dark: "#0F4C3A",
           light: "#A9DFC6",
-          soft: "#DFF3E8",
+          soft: "#E6F2ED",
         },
         sage: {
           DEFAULT: "#8FAE94",
@@ -33,8 +51,8 @@ const config: Config = {
         grape: { DEFAULT: "#8E7AB5", dark: "#5F4396", soft: "#ECE4FA" },
         sky2: { DEFAULT: "#6FA0B8", dark: "#2E6E91", soft: "#E1F0F8" },
         berry: { DEFAULT: "#B37B9B", dark: "#96406A", soft: "#FAE4EF" },
-        cream: "#FFF9F1",
-        ink: "#2E2620",
+        cream: "#F7F5EF",
+        ink: "#121816",
       },
       borderRadius: {
         "2xl": "1rem",
@@ -42,6 +60,8 @@ const config: Config = {
       },
       fontFamily: {
         sans: [
+          "var(--font-jakarta)",
+          "Plus Jakarta Sans",
           "Avenir Next",
           "system-ui",
           "-apple-system",
@@ -50,6 +70,14 @@ const config: Config = {
           "Helvetica Neue",
           "Arial",
           "sans-serif",
+        ],
+        mono: [
+          "var(--font-jbmono)",
+          "JetBrains Mono",
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "monospace",
         ],
       },
     },
