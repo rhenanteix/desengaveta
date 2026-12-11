@@ -1,136 +1,70 @@
 import Link from "next/link";
-import Mascot from "@/components/Mascot";
-import MascotBuddy from "@/components/MascotBuddy";
-import AnimatedFlow from "@/components/AnimatedFlow";
-import Reveal from "@/components/Reveal";
+import HeroSection from "@/components/HeroSection";
+import GradingSpecInteractive from "@/components/GradingSpecInteractive";
+import B2BFleetSection from "@/components/B2BFleetSection";
+import OpenSpecSection from "@/components/OpenSpecSection";
+import FaqAccordion from "@/components/FaqAccordion";
 import LeadForm from "@/components/LeadForm";
 import CostBreakdown from "@/components/CostBreakdown";
-import LotDemoCard from "@/components/LotDemoCard";
-import CountUp from "@/components/CountUp";
-import HeroFloaters from "@/components/HeroFloaters";
+import Mascot from "@/components/Mascot";
+import { FadeUp } from "@/components/MotionPrimitives";
 import { t } from "@/lib/i18n";
-import { isPricesVerified } from "@/lib/prices";
-import { b2bBrand } from "@/lib/brands";
+import { isPricesVerified, loadPricingConfig } from "@/lib/prices";
 
-// Ícones simples (traço) dos produtos — sem biblioteca de ícones.
-const PRODUCT_ICONS = [
-  "M4 10h16v9a2 2 0 01-2 2H6a2 2 0 01-2-2v-9zm3-6h10l3 6H4l3-6zM9 15h6",
-  "M4 7h16M4 12h16M4 17h10M18 15l2 2-2 2",
-  "M6 3h9l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zm3 9h6M9 16h6",
-  "M5 20V10M12 20V4M19 20v-7",
-  "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zm-3 9l2 2 4-4",
+const STEP_ICONS = [
+  "M6 3h12v18H6zM9 7h6M9 11h.01M12 11h.01M15 11h.01M9 15h.01M12 15h.01M15 15h.01",
+  "M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3zm-2 8l2 2 4-4",
+  "M4 7h16M4 17h16M7 12h10M15 5l2 2-2 2M9 15l-2 2 2 2" ,
+  "M6 3h9l5 5v13a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zm3 9l2 2 4-4",
 ];
-// v4: cards neutros; cor só no ícone (suave) e na tag. Verde/mel
-// principais, coral/violeta/azul como acentos pontuais.
-const PRODUCT_TONES = [
-  { icon: "bg-coral-soft text-coral-dark dark:bg-stone-800 dark:text-coral-soft", tag: "text-coral-dark dark:text-coral-soft" },
-  { icon: "bg-mint-soft text-mint-dark dark:bg-stone-800 dark:text-mint-light", tag: "text-mint-dark dark:text-mint-light" },
-  { icon: "bg-grape-soft text-grape-dark dark:bg-stone-800 dark:text-grape-soft", tag: "text-grape-dark dark:text-grape-soft" },
-  { icon: "bg-honey-soft text-honey-dark dark:bg-stone-800 dark:text-honey-light", tag: "text-honey-dark dark:text-honey-light" },
-  { icon: "bg-sky2-soft text-sky2-dark dark:bg-stone-800 dark:text-sky2-soft", tag: "text-sky2-dark dark:text-sky2-soft" },
-];
-const AUDIENCE_TONES = [
-  "border-t-4 border-t-coral/70",
-  "border-t-4 border-t-mint/70",
-  "border-t-4 border-t-honey/80",
+
+const STEPS = [
+  {
+    title: "Avaliação aberta & referência",
+    text: "Simule um aparelho ou envie a planilha da frota. A referência sai explicada linha a linha — mercado, grade e deduções, sem caixa-preta.",
+    href: "/simulador",
+    hrefLabel: "Simular agora",
+  },
+  {
+    title: "Vistoria técnica & apagamento",
+    text: "Parceiros homologados conferem aparelho por aparelho (G1–G5), geram o laudo técnico e sanitizam os dados no padrão NIST 800-88.",
+    href: "/spec",
+    hrefLabel: "Ver os critérios",
+  },
+  {
+    title: "Disputa & ofertas transparentes",
+    text: "Compradores B2B disputam vendo o mesmo laudo — com confiabilidade após a vistoria e prazo de pagamento à mostra, lado a lado.",
+    href: "/empresa",
+    hrefLabel: "Enviar meu lote",
+  },
+  {
+    title: "Pagamento, laudo e certificado",
+    text: "Acerto combinado fora da plataforma, laudo público por aparelho e certificado de sanitização do lote pronto para auditoria.",
+    href: "/verificar",
+    hrefLabel: "Verificar um certificado",
+  },
 ];
 
 export default function HomePage() {
   const verified = isPricesVerified();
+  const gradeFactors = loadPricingConfig().gradeFactors;
   return (
     <div className="overflow-x-clip">
-      {/* Hero: simples de entender em 10 segundos, mascote interagindo. */}
+      {/* Hero: proposta + card de ofertas (demonstração rotulada) */}
       <section
-        className="relative bg-gradient-to-br from-mint-soft/70 via-cream to-honey-soft/60 dark:from-stone-900 dark:via-stone-950 dark:to-stone-950"
+        className="relative bg-gradient-to-br from-forest-soft/70 via-cream to-amber2-soft/60 dark:from-stone-900 dark:via-stone-950 dark:to-stone-950"
         aria-labelledby="hero-title"
       >
         <div
           aria-hidden="true"
-          className="dg-blob pointer-events-none absolute -right-28 -top-28 h-96 w-96 bg-mint-light/40 blur-3xl dark:bg-mint-dark/15"
+          className="pointer-events-none absolute -right-28 -top-28 h-96 w-96 rounded-full bg-forest-soft blur-3xl dark:bg-forest/10"
         />
-        <div
-          aria-hidden="true"
-          className="dg-blob pointer-events-none absolute -left-32 top-64 h-72 w-72 bg-honey-light/35 blur-3xl dark:bg-honey-dark/10"
-        />
-        <HeroFloaters />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-12 md:grid-cols-[1.05fr_0.95fr] md:pt-20">
-          <div className="flex flex-col gap-5">
-            <span className="badge dg-rise self-start">{t.hero.badge}</span>
-            <h1
-              id="hero-title"
-              className="dg-rise dg-rise-1 text-4xl font-extrabold leading-[1.06] tracking-tight sm:text-5xl lg:text-[3.4rem]"
-            >
-              Celular parado na gaveta? Ele vale{" "}
-              <span className="text-mint-dark dark:text-mint-light">mais</span> do
-              que você imagina.
-            </h1>
-            <p className="dg-rise dg-rise-2 max-w-xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
-              {t.hero.subtitle}
-            </p>
-            {!verified && (
-              <p
-                role="note"
-                className="dg-rise dg-rise-2 max-w-xl rounded-2xl bg-white/80 px-4 py-3 text-sm font-semibold text-honey-dark ring-1 ring-honey-soft dark:bg-stone-900 dark:text-honey-light"
-              >
-                {t.hero.sampleNotice}
-              </p>
-            )}
-            <div className="dg-rise dg-rise-3 flex flex-wrap items-center gap-3">
-              <a
-                href="#contato"
-                className="btn-primary px-7 py-4 text-base"
-              >
-                {t.hero.ctaContact}
-              </a>
-              <a href="#como-funciona" className="btn-outline px-6 py-4 text-base">
-                {t.hero.ctaHow}
-              </a>
-              <Link
-                href="/simulador"
-                className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
-              >
-                {t.hero.ctaSimulator} →
-              </Link>
-            </div>
-            <ul className="dg-rise dg-rise-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-stone-600 dark:text-stone-300">
-              {t.hero.trust.map((item) => (
-                <li key={item} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="text-mint-dark dark:text-mint-light">
-                    ✓
-                  </span>
-                  {item}
-                </li>
-              ))}
-            </ul>
-            <dl className="dg-rise dg-rise-3 grid max-w-xl grid-cols-4 gap-3" aria-label="Números da demonstração ao lado">
-              {[
-                { value: 48, label: "aparelhos no lote demo", tone: "text-mint-dark dark:text-mint-light" },
-                { value: 3, label: "ofertas disputando", tone: "text-honey-dark dark:text-honey-light" },
-                { value: 6, label: "passos até o certificado", tone: "text-mint-dark dark:text-mint-light" },
-                { value: 5, label: "grades no padrão aberto", tone: "text-honey-dark dark:text-honey-light" },
-              ].map((stat) => (
-                <div key={stat.label} className="rounded-2xl bg-white/80 px-3 py-3 text-center shadow-sm ring-1 ring-white dark:bg-stone-900/80 dark:ring-stone-700">
-                  <dd className={`text-2xl font-extrabold sm:text-3xl ${stat.tone}`}>
-                    <CountUp value={stat.value} />
-                  </dd>
-                  <dt className="mt-1 text-[11px] font-semibold leading-tight text-stone-500 dark:text-stone-400">{stat.label}</dt>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          <div className="relative dg-rise dg-rise-2 pt-36 sm:pt-40">
-            <div className="absolute left-0 top-0 z-10 sm:left-4">
-              <MascotBuddy size={124} />
-            </div>
-            <LotDemoCard />
-          </div>
-        </div>
+        <HeroSection verified={verified} />
       </section>
 
-      {/* Faixa em movimento com a proposta em frases curtas. */}
+      {/* Faixa editorial com a proposta em frases curtas */}
       <div
-        className="dg-marquee overflow-hidden bg-mint-dark py-3"
+        className="dg-marquee overflow-hidden bg-forest py-3"
         aria-label={t.marquee.join(". ")}
       >
         <div className="dg-marquee-track" aria-hidden="true">
@@ -139,9 +73,9 @@ export default function HomePage() {
               {t.marquee.map((phrase) => (
                 <span
                   key={`${copy}-${phrase}`}
-                  className="flex items-center gap-3 px-5 text-sm font-semibold text-white/95"
+                  className="tnum flex items-center gap-3 px-5 text-sm font-semibold text-white/95"
                 >
-                  <span className="h-2 w-2 rounded-full bg-honey-light" />
+                  <span className="h-2 w-2 rounded-full bg-amber2" />
                   {phrase}
                 </span>
               ))}
@@ -151,124 +85,77 @@ export default function HomePage() {
       </div>
 
       <div className="mx-auto flex max-w-6xl flex-col gap-24 px-4 py-20">
-        {/* O que fazemos, em 10 segundos */}
-        <section aria-labelledby="ten-seconds-title">
-          <Reveal>
-            <h2
-              id="ten-seconds-title"
-              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
-            >
-              {t.inTenSeconds.title}
-            </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
-              {t.inTenSeconds.subtitle}
-            </p>
-          </Reveal>
-          <div className="mt-9 grid gap-5 md:grid-cols-3">
-            {t.inTenSeconds.items.map((item, i) => (
-              <Reveal key={item.title} delay={i * 120}>
-                <article className={`card dg-lift h-full ${AUDIENCE_TONES[i % AUDIENCE_TONES.length]}`}>
-                  <p className="badge">{item.tone}</p>
-                  <h3 className="mt-4 text-xl font-bold">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
-                    {item.text}
-                  </p>
-                </article>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        {/* Produtos */}
-        <section id="produtos" aria-labelledby="products-title" className="scroll-mt-24">
-          <Reveal>
-            <h2
-              id="products-title"
-              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
-            >
-              {t.products.title}
-            </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
-              {t.products.subtitle}
-            </p>
-          </Reveal>
-          <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {t.products.items.map((product, i) => (
-              <Reveal key={product.name} delay={(i % 3) * 120}>
-                <article className="card dg-lift group h-full">
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-12 w-12 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-110 ${PRODUCT_TONES[i % PRODUCT_TONES.length].icon}`}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-6 w-6"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d={PRODUCT_ICONS[i % PRODUCT_ICONS.length]} />
-                    </svg>
-                  </span>
-                  <h3 className="mt-4 text-lg font-bold">{product.name}</h3>
-                  <p className={`text-xs font-bold uppercase tracking-wide ${PRODUCT_TONES[i % PRODUCT_TONES.length].tag}`}>
-                    {product.tag}
-                  </p>
-                  <p className="mt-2 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
-                    {product.text}
-                  </p>
-                </article>
-              </Reveal>
-            ))}
-            <Reveal delay={240}>
-              <article className="dg-lift flex h-full flex-col justify-between gap-4 rounded-3xl bg-mint-dark p-6 text-white shadow-lg shadow-mint/20">
-                <div>
-                  <h3 className="text-lg font-bold">Não sabe por onde começar?</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-white/90">
-                    Conta pra gente o que você tem parado aí. A gente indica o
-                    caminho — sem compromisso e sem cadastro.
-                  </p>
-                </div>
-                <a
-                  href="#contato"
-                  className="btn self-start bg-white font-semibold text-mint-dark hover:bg-mint-soft"
-                >
-                  {t.hero.ctaContact}
-                </a>
-              </article>
-            </Reveal>
-          </div>
-        </section>
-
-        {/* Fluxo animado do lote */}
+        {/* Como funciona na prática */}
         <section id="como-funciona" aria-labelledby="flow-title" className="scroll-mt-24">
-          <Reveal>
+          <FadeUp>
             <h2 id="flow-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {t.flow.title}
+              Como funciona na prática
             </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
-              {t.flow.subtitle}
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-inksoft dark:text-stone-300">
+              Quatro passos, um padrão só — do envio da planilha ao certificado,
+              cada etapa com laudo verificável e conta aberta.
             </p>
-          </Reveal>
-          <Reveal delay={120}>
-            <AnimatedFlow />
-          </Reveal>
+          </FadeUp>
+          <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((step, i) => (
+              <FadeUp key={step.title} delay={i * 120}>
+                <article className="card dg-lift group flex h-full flex-col gap-3 transition-all duration-200 hover:-translate-y-0.5">
+                  <div className="flex items-center justify-between">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-12 w-12 items-center justify-center rounded-2xl bg-forest-soft text-forest transition-transform duration-300 group-hover:scale-110 dark:bg-forest-soft/20 dark:text-mint-light"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="h-6 w-6"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d={STEP_ICONS[i]} />
+                      </svg>
+                    </span>
+                    <span className="tnum font-mono text-sm font-bold text-muted">
+                      Passo {i + 1}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold tracking-tight">{step.title}</h3>
+                  <p className="flex-1 text-sm leading-relaxed text-inksoft dark:text-stone-300">
+                    {step.text}
+                  </p>
+                  <Link
+                    href={step.href}
+                    className="font-semibold text-forest underline-offset-4 hover:underline dark:text-mint-light"
+                  >
+                    {step.hrefLabel} →
+                  </Link>
+                </article>
+              </FadeUp>
+            ))}
+          </div>
         </section>
 
-        {/* Cotação transparente */}
-        <section aria-labelledby="quote-title">
-          <Reveal>
-            <h2 id="quote-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {t.quote.title}
+        {/* Padrão aberto G1–G5 interativo + conta aberta */}
+        <section id="grading" aria-labelledby="grading-title" className="scroll-mt-24">
+          <FadeUp>
+            <h2 id="grading-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
+              Padrão aberto G1–G5 &amp; preço explicado
             </h2>
-            <p className="mt-3 max-w-2xl leading-relaxed text-stone-600 dark:text-stone-300">
-              {t.quote.subtitle}
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-inksoft dark:text-stone-300">
+              Clique nos grades e veja os critérios de bancada e o fator de
+              referência de cada um. É a mesma régua para pessoa física, frota
+              e comprador — pública e versionada.
             </p>
-          </Reveal>
+          </FadeUp>
+          <FadeUp delay={120}>
+            <div className="mt-9">
+              <GradingSpecInteractive gradeFactors={gradeFactors} />
+            </div>
+          </FadeUp>
           <div className="mt-9 grid items-start gap-5 md:grid-cols-2">
-            <Reveal>
+            <FadeUp>
               <CostBreakdown
                 verified={verified}
                 breakdown={{
@@ -281,17 +168,20 @@ export default function HomePage() {
                   offered: 1482,
                 }}
               />
-            </Reveal>
-            <Reveal delay={120}>
+            </FadeUp>
+            <FadeUp delay={120}>
               <div className="card dg-lift flex flex-col gap-3">
-                <h3 className="text-lg font-bold">Exemplo ilustrativo</h3>
-                <p className="text-sm leading-relaxed text-stone-600 dark:text-stone-300">
-                  Um aparelho com revenda esperada de R$ 1.920, em bom estado, chega a
-                  uma oferta de R$ 1.482 depois de descontar logística, garantia,
-                  impostos e margem. Os números exatos dependem do modelo, da grade
-                  e da tabela de preços vigente — e aparecem no simulador.
+                <h3 className="text-lg font-bold tracking-tight">Exemplo ilustrativo</h3>
+                <p className="text-sm leading-relaxed text-inksoft dark:text-stone-300">
+                  Um aparelho com revenda esperada de{' '}
+                  <span className="tnum font-semibold">R$ 1.920</span>, em bom
+                  estado, chega a uma oferta de{' '}
+                  <span className="tnum font-semibold">R$ 1.482</span> depois de
+                  descontar logística, garantia, impostos e margem. Os números
+                  exatos dependem do modelo, da grade e da tabela vigente — e
+                  aparecem no simulador.
                 </p>
-                <p className="rounded-2xl bg-mint-soft px-4 py-3 text-sm font-semibold text-mint-dark dark:bg-mint-dark/20 dark:text-mint-light">
+                <p className="rounded-2xl bg-forest-soft px-4 py-3 text-sm font-semibold text-forest dark:bg-forest-soft/20 dark:text-mint-light">
                   Igual ou melhor que o declarado, o preço não cai. Pior, cada
                   desconto vem itemizado — nunca abaixo do piso.
                 </p>
@@ -299,160 +189,51 @@ export default function HomePage() {
                   {t.hero.ctaSimulator}
                 </Link>
               </div>
-            </Reveal>
+            </FadeUp>
           </div>
         </section>
 
-        {/* Para empresas — tom formal e confiável */}
-        <section
-          id="empresas"
-          aria-labelledby="biz-title"
-          className="scroll-mt-24 rounded-[2rem] bg-gradient-to-br from-mint-soft/80 to-honey-soft/50 p-8 ring-1 ring-mint-light/70 dark:from-mint-dark/20 dark:to-stone-900 dark:ring-stone-700 sm:p-10"
-        >
-          <Reveal>
-            <h2 id="biz-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {t.business.title}
-            </h2>
-            <p className="mt-3 max-w-2xl leading-relaxed text-stone-700 dark:text-stone-200">
-              {t.business.subtitle}
-            </p>
-            <ul className="mt-7 grid gap-3 sm:grid-cols-2">
-              {t.business.points.map((point) => (
-                <li
-                  key={point}
-                  className="flex gap-2 rounded-2xl bg-white/80 px-4 py-3 text-sm font-medium dark:bg-stone-900/70"
-                >
-                  <span aria-hidden="true" className="text-mint-dark dark:text-mint-light">
-                    ✓
-                  </span>
-                  {point}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-5 text-sm text-stone-600 dark:text-stone-300">
-              {t.business.note}
-            </p>
-            <a href="#contato" className="btn-primary mt-6 px-7 py-4">
-              {t.business.cta}
-            </a>
-          </Reveal>
-        </section>
+        {/* B2B: frotas e lotes */}
+        <B2BFleetSection />
 
-        {/* Quem ganha */}
-        <section aria-labelledby="audiences-title">
-          <Reveal>
-            <h2
-              id="audiences-title"
-              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
-            >
-              {t.audiences.title}
-            </h2>
-          </Reveal>
-          <div className="mt-9 grid gap-5 md:grid-cols-3">
-            {t.audiences.items.map((item, i) => (
-              <Reveal key={item.title} delay={i * 120}>
-                <article className={`card dg-lift flex h-full flex-col gap-3 ${AUDIENCE_TONES[i % AUDIENCE_TONES.length]}`}>
-                  <h3 className="text-lg font-bold">{item.title}</h3>
-                  <p className="flex-1 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
-                    {item.text}
-                  </p>
-                  <a
-                    href="#contato"
-                    className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
-                  >
-                    {item.cta} →
-                  </a>
-                </article>
-              </Reveal>
-            ))}
-          </div>
-        </section>
-
-        {/* Código aberto */}
-        <section id="codigo-aberto" aria-labelledby="oss-title" className="scroll-mt-24">
-          <div className="grid items-center gap-8 md:grid-cols-[1fr_auto]">
-            <Reveal>
-              <h2 id="oss-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
-                {t.openSource.title}
-              </h2>
-              <p className="mt-3 max-w-2xl leading-relaxed text-stone-600 dark:text-stone-300">
-                {t.openSource.text}
-              </p>
-              <div className="mt-6 flex flex-wrap gap-3">
-                {[t.openSource.spec, t.openSource.engine, t.openSource.workflow].map(
-                  (item, i) => (
-                    <span
-                      key={item}
-                      className={`badge px-4 py-2 text-sm ${
-                        [
-                          "bg-mint-soft text-mint-dark dark:bg-mint-dark/30 dark:text-mint-light",
-                          "bg-honey-soft text-honey-dark dark:bg-stone-800 dark:text-honey-light",
-                          "bg-sage-soft text-mint-dark dark:bg-stone-800 dark:text-mint-light",
-                        ][i]
-                      }`}
-                    >
-                      {item}
-                    </span>
-                  ),
-                )}
-              </div>
-              <a
-                href="https://github.com/rhenanteix/desengaveta"
-                target="_blank"
-                rel="noreferrer"
-                className="btn-outline mt-7"
-              >
-                {t.openSource.cta} — {b2bBrand.name}
-              </a>
-            </Reveal>
-            <Reveal delay={150}>
-              <div className="relative mx-auto w-44 sm:w-52">
-                <div
-                  aria-hidden="true"
-                  className="dg-spin-slow absolute -inset-3 rounded-full border-2 border-dashed border-honey-light/70 dark:border-stone-700"
-                />
-                <div className="dg-bob relative overflow-hidden rounded-[2rem] shadow-lg ring-1 ring-honey-soft">
-                  <Mascot size={208} />
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </section>
+        {/* Código aberto & confiança */}
+        <OpenSpecSection />
 
         {/* Contato + newsletter — sem login, sem cadastro */}
-        <section id="contato" aria-labelledby="contact-title" className="scroll-mt-24 rounded-[2rem] bg-gradient-to-br from-honey-soft/70 to-cream p-6 ring-1 ring-honey-soft dark:from-stone-900 dark:to-stone-900 dark:ring-stone-700 sm:p-10">
-          <Reveal>
-            <h2
-              id="contact-title"
-              className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl"
-            >
+        <section
+          id="contato"
+          aria-labelledby="contact-title"
+          className="scroll-mt-24 rounded-[2rem] border border-line bg-amber2-soft/60 p-6 dark:border-stone-700 dark:bg-stone-900 sm:p-10"
+        >
+          <FadeUp>
+            <h2 id="contact-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
               {t.contact.title}
             </h2>
-            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-stone-600 dark:text-stone-300">
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-inksoft dark:text-stone-300">
               {t.contact.subtitle}
             </p>
-          </Reveal>
+          </FadeUp>
           <div className="mt-9 grid items-start gap-6 md:grid-cols-2">
-            <Reveal>
+            <FadeUp>
               <div id="interesse-b2b" className="scroll-mt-24">
                 <LeadForm kind="contact" />
               </div>
-            </Reveal>
-            <Reveal delay={120}>
+            </FadeUp>
+            <FadeUp delay={120}>
               <div className="flex flex-col gap-6">
                 <div id="newsletter" className="scroll-mt-24">
                   <LeadForm kind="newsletter" />
                 </div>
                 <div className="card flex items-center gap-4">
-                  <div className="dg-bob w-20 shrink-0 overflow-hidden rounded-3xl ring-1 ring-honey-soft">
+                  <div className="dg-bob w-20 shrink-0 overflow-hidden rounded-3xl ring-1 ring-line dark:ring-stone-700">
                     <Mascot size={80} alt="" />
                   </div>
-                  <p className="text-sm leading-relaxed text-stone-600 dark:text-stone-300">
+                  <p className="text-sm leading-relaxed text-inksoft dark:text-stone-300">
                     {t.contact.newsletterText} E se tiver um celular parado em
-                    casa,{" "}
+                    casa,{' '}
                     <Link
                       href="/simulador"
-                      className="font-semibold text-mint-dark underline-offset-4 hover:underline dark:text-mint-light"
+                      className="font-semibold text-forest underline-offset-4 hover:underline dark:text-mint-light"
                     >
                       simula aqui rapidinho
                     </Link>
@@ -460,37 +241,18 @@ export default function HomePage() {
                   </p>
                 </div>
               </div>
-            </Reveal>
+            </FadeUp>
           </div>
         </section>
 
         {/* FAQ */}
         <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24">
-          <Reveal>
+          <FadeUp>
             <h2 id="faq-title" className="dg-title-accent text-3xl font-extrabold tracking-tight sm:text-4xl">
               {t.faq.title}
             </h2>
-          </Reveal>
-          <div className="mt-9 flex flex-col gap-4">
-            {t.faq.items.map((item, i) => (
-              <Reveal key={item.q} delay={Math.min(i, 3) * 80}>
-                <details className="card dg-lift group">
-                  <summary className="cursor-pointer list-none font-semibold marker:hidden">
-                    {item.q}
-                    <span
-                      aria-hidden="true"
-                      className="float-right text-mint-dark transition-transform group-open:rotate-45 dark:text-mint-light"
-                    >
-                      +
-                    </span>
-                  </summary>
-                  <p className="mt-3 text-sm leading-relaxed text-stone-600 dark:text-stone-300">
-                    {item.a}
-                  </p>
-                </details>
-              </Reveal>
-            ))}
-          </div>
+          </FadeUp>
+          <FaqAccordion />
         </section>
       </div>
     </div>

@@ -5,7 +5,7 @@ import { isPricesVerified } from "@/lib/prices";
 
 export default function Footer() {
   return (
-    <footer className="border-t border-honey-soft bg-white/60 dark:border-stone-700 dark:bg-stone-900/60">
+    <footer className="border-t border-line bg-white/70 dark:border-stone-700 dark:bg-stone-900/60">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <p className="text-lg font-bold">
@@ -30,8 +30,10 @@ export default function Footer() {
         <nav aria-label="Links do rodapé" className="flex flex-col gap-2 text-sm">
           <span className="font-bold uppercase tracking-wide text-stone-500">Navegação</span>
           <Link href="/#como-funciona">{t.nav.howItWorks}</Link>
+          <Link href="/#grading">{t.nav.grading}</Link>
           <Link href="/#empresas">{t.nav.business}</Link>
           <Link href="/simulador">{t.nav.simulator}</Link>
+          <Link href="/spec">Spec G1–G5 completa</Link>
           <Link href="/#codigo-aberto">{t.nav.openSource}</Link>
           <Link href="/#faq">{t.nav.faq}</Link>
         </nav>
@@ -55,7 +57,7 @@ export default function Footer() {
           <p className="mt-2">{t.footer.legal}</p>
         </div>
       </div>
-      <div className="border-t border-honey-soft dark:border-stone-700">
+      <div className="border-t border-line dark:border-stone-700">
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-4 py-4 text-xs text-stone-500 dark:text-stone-400">
           <span>Desengaveta / Aferi · Tecnologia para novos ciclos.</span>
           <span>Feito no Brasil. De código aberto. ↗</span>
