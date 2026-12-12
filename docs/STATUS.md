@@ -4,6 +4,26 @@ Atualizado: 2026-12-11 (prompt completo — **Marco A concluído** nesta branch:
 reconciliação PR #4 × main + remoção do posicionamento de vitrine. Marcos
 B–E aguardam confirmação do usuário.)
 
+## Redesign do `/simulador` (2026-12-11, branch `feat/simulador-redesign`, sobre a `main` pós-PR #10)
+
+Mesma lógica/wizard/APIs do Simulador & Indexador, apresentação alinhada ao
+design da landing (UX Pilot violeta/lavanda: wrapper `.uxp`, `uxp-card`,
+`uxp-btn`, `uxp-input`, tokens `uv`): breadcrumb Início › Simulador, H1
+"Quanto vale seu aparelho parado?", checks e aviso de exemplo no padrão
+landing. Passo de categorias no espírito Trocafone (cards com ícone em blob,
+descrição e CTA "Quero avaliar"; inativas explicam "em breve" em vez de
+botão morto), chips de aparelhos populares do catálogo (1 toque → aparelho),
+**resumo sticky** com selo de grade ao vivo + estimativa ao vivo
+(`calculateOpenValuation` no cliente sobre a base G1; `GET /api/simulate`
+agora expõe `pricingConfig`, aditivo), condições em cards/radio por área com
+chip de grade, slider de saúde de bateria (%) com toggle (faixas da Spec),
+toggles de bloqueios iCloud/Google/MDM, resultado em cards landing com
+termômetro em gradiente violeta (mediana + sua estimativa) e logos maiores.
+E2E `tests/e2e/simulator.spec.ts` atualizado para o novo fluxo. Verificação:
+lint + typechecks raiz/web limpos, **122 testes**, build OK (`/simulador`
+25,9 kB), smoke prod porta 3101: página 200 com H1/aviso, GET com
+`pricingConfig`, POST raio-X G1 com 6 empresas.
+
 ## Simulador & Indexador de preços (2026-12-11, branch `feat/simulador-indexador`)
 
 Wizard em 4 passos em `/simulador` (categorias → aparelho+IMEI/TAC →
