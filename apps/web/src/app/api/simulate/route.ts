@@ -132,6 +132,9 @@ export async function GET() {
     colors: COLORS,
     gradingOptions: GRADING_CRITERIA,
     gradeFactors: config.gradeFactors,
+    // Config completa para a prévia ao vivo do wizard rodar o mesmo
+    // calculateOpenValuation no cliente (estimativa antes do raio-X).
+    pricingConfig: config,
     verified: isPricesVerified(),
     source: prices.source,
   });
