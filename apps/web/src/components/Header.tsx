@@ -1,4 +1,6 @@
-// Cabeçalho: landing UX Pilot na home; demais páginas mantêm o header do app.
+// Cabeçalho: landing UX Pilot na home e no /simulador (as duas páginas com
+// wrapper .uxp violeta/lavanda — header trocado brigava com o fundo);
+// demais páginas mantêm o header do app.
 // Sem login/cadastro na landing — portais internos não são promovidos aqui
 // (posicionamento Marco A: avaliamos e orientamos; quem compra/vende são
 // as empresas parceiras). Ver docs/decisions/0011-posicionamento-sem-vitrine.md.
@@ -20,7 +22,7 @@ const links = [
 ];
 
 
-// Header da landing UX Pilot (só na home): logo, nav central, botão Simular.
+// Header da landing UX Pilot (home + simulador): logo, nav central, botão Simular.
 function LandingHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-uv-soft bg-uv-bg/90 backdrop-blur">
@@ -53,7 +55,7 @@ function LandingHeader() {
 
 export default function Header() {
   const pathname = usePathname();
-  if (pathname === "/") return <LandingHeader />;
+  if (pathname === "/" || pathname === "/simulador") return <LandingHeader />;
   return <AppHeader />;
 }
 
