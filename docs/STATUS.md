@@ -22,7 +22,11 @@ termômetro em gradiente violeta (mediana + sua estimativa) e logos maiores.
 E2E `tests/e2e/simulator.spec.ts` atualizado para o novo fluxo. Verificação:
 lint + typechecks raiz/web limpos, **122 testes**, build OK (`/simulador`
 25,9 kB), smoke prod porta 3101: página 200 com H1/aviso, GET com
-`pricingConfig`, POST raio-X G1 com 6 empresas.
+`pricingConfig`, POST raio-X G1 com 6 empresas. **Correção (branch
+`fix/simulador-header-landing`):** o `/simulador` passou a usar o mesmo
+`LandingHeader` da home (logo-landing + nav central + botão Simular) em vez
+do `AppHeader` forest/cream, que brigava com o fundo lavanda — vale para
+todas as páginas com wrapper `.uxp` (home e simulador).
 
 ## Simulador & Indexador de preços (2026-12-11, branch `feat/simulador-indexador`)
 

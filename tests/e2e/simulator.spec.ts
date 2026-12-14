@@ -2,6 +2,15 @@ import { expect, test } from "./fixtures.js";
 
 test("simulador retorna faixa e cascata", async ({ page }) => {
   await page.goto("/simulador");
+
+  // Mesmo header da landing (logo + nav central + botão Simular) — o header
+  // antigo do app brigava com o fundo lavanda da página.
+  const banner = page.getByRole("banner");
+  await expect(banner.getByRole("link", { name: /desengaveta — início/i })).toBeVisible();
+  // (nav central é oculta no mobile, como na home — por isso attached.)
+  await expect(banner.getByRole("navigation", { name: /navegação principal/i }).getByRole("link", { name: /como funciona/i })).toBeAttached();
+  await expect(banner.getByRole("link", { name: /^simular$/i })).toBeVisible();
+
   await expect(
     page.getByRole("heading", { name: /quanto vale seu aparelho/i, level: 1 }),
   ).toBeVisible();
