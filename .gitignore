@@ -158,3 +158,6 @@ vite.config.ts.timestamp-*
 playwright-report/
 test-results/
 backups/
+
+# Uploads locais da API v1 (fotos sem EXIF; em produção, S3)
+.data/

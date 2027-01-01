@@ -179,6 +179,13 @@ export interface ProvenanceCheck {
   checkedByLabel: string;
   /** Print/evidência opcional (URL já sem dados pessoais). */
   evidenceUrl?: string;
+  /** Foto de evidência enviada pela API (upload com EXIF removido). */
+  evidencePhotoId?: string;
+  /** Origem do registro: manual assistido ou provedor externo contratado.
+   *  Nunca "consulta automática oficial" — isso não existe. */
+  origin?: "manual" | "provider";
+  /** Id da consulta no provedor externo (quando origin = "provider"). */
+  providerExternalId?: string;
   note?: string;
   /** true só no seed de demonstração — nunca conta como consulta real. */
   synthetic?: boolean;
@@ -254,6 +261,11 @@ export interface SealChecklistInput {
   inspection: SealInspectionInput | null;
   invoiceNumber?: string;
   invoiceAbsentDeclared?: boolean;
+  /** Aceite vigente dos termos de garantia pela vendedora parceira.
+   *  Sem aceite não há selo (decisão API v1): a garantia é obrigação
+   *  dela e precisa estar registrada antes da emissão. */
+  warrantyAccepted?: boolean;
+  warrantyTermsVersion?: string;
 }
 
 export interface SealChecklistItem {
@@ -379,6 +391,15 @@ export function evaluateSealChecklist(
       : input.invoiceAbsentDeclared
         ? "Ausência de nota fiscal declarada por quem entregou o aparelho."
         : "Registre o número da nota fiscal de entrada ou declare a ausência.",
+  });
+
+  items.push({
+    key: "garantia-aceita",
+    label: `Garantia do selo aceita pela vendedora parceira (${policy.warrantyMonths} meses + ${policy.regretDays} dias)`,
+    ok: Boolean(input.warrantyAccepted),
+    detail: input.warrantyAccepted
+      ? `Termos de garantia aceitos${input.warrantyTermsVersion ? ` (versão ${input.warrantyTermsVersion})` : ""} e registrados.`
+      : "A vendedora parceira precisa aceitar os termos de garantia vigentes antes da emissão do passaporte.",
   });
 
   const missing = items.filter((i) => !i.ok).map((i) => `${i.label}: ${i.detail}`);
