@@ -7,14 +7,22 @@ import fs from "fs";
 import path from "path";
 import { DEFAULT_TRUST_POLICY, type TrustPolicy } from "./provenance";
 
-const DATA_DIR = path.resolve(process.cwd(), "../../data");
+/** data/ fica na raiz do repo; o cwd varia (apps/web no Next, raiz nos testes). */
+function dataFile(name: string): string {
+  const candidates = [
+    path.resolve(process.cwd(), "../../data", name),
+    path.resolve(process.cwd(), "data", name),
+    path.resolve(process.cwd(), "apps/web/../../data", name),
+  ];
+  return candidates.find((c) => fs.existsSync(c)) ?? candidates[0];
+}
 
 let cached: TrustPolicy | null = null;
 
 export function loadTrustPolicy(): TrustPolicy {
   if (cached) return cached;
   try {
-    const raw = fs.readFileSync(path.join(DATA_DIR, "trust-policy.json"), "utf-8");
+    const raw = fs.readFileSync(dataFile("trust-policy.json"), "utf-8");
     const parsed = JSON.parse(raw) as Partial<TrustPolicy>;
     cached = {
       ...DEFAULT_TRUST_POLICY,
