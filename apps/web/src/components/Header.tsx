@@ -9,10 +9,12 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { consumerBrand, instagramUrl } from "@/lib/brands";
 import { t } from "@/lib/i18n";
+import LandingLogo from "@/components/LandingLogo";
 
 const links = [
   { label: t.nav.howItWorks, href: "/#como-funciona" },
   { label: t.nav.grading, href: "/#grading" },
+  { label: "Procedência", href: "/procedencia" },
   { label: t.nav.business, href: "/#empresas" },
   { label: t.nav.simulator, href: "/simulador" },
   { label: t.nav.openSource, href: "/#codigo-aberto" },
@@ -26,13 +28,7 @@ function LandingHeader() {
     <header className="sticky top-0 z-40 border-b border-uv-soft bg-uv-bg/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
         <Link href="/" aria-label="Desengaveta — início" className="shrink-0">
-          <img
-            src="/brand/logo-landing.png"
-            alt="desengaveta"
-            width={1110}
-            height={368}
-            className="h-11 w-auto sm:h-12"
-          />
+          <LandingLogo />
         </Link>
         <nav
           aria-label="Navegação principal"
@@ -40,6 +36,7 @@ function LandingHeader() {
         >
           <Link href="/#como-funciona" className="hover:text-uv">Como funciona</Link>
           <Link href="/#grading" className="hover:text-uv">Grading</Link>
+          <Link href="/procedencia" className="hover:text-uv">Procedência</Link>
           <Link href="/#empresas" className="hover:text-uv">Empresas</Link>
           <Link href="/#faq" className="hover:text-uv">FAQ</Link>
         </nav>
@@ -93,11 +90,11 @@ function AppHeader() {
             }}
           />
           <span>{consumerBrand.name}</span>
-          <span className="badge hidden sm:inline-flex">{t.brand.b2b}</span>
+          <span className="badge hidden md:inline-flex">{t.brand.b2b}</span>
         </Link>
         <nav
           aria-label="Navegação principal"
-          className="hidden items-center gap-4 whitespace-nowrap text-[13px] font-medium lg:flex xl:gap-5 xl:text-sm"
+          className="hidden items-center gap-4 whitespace-nowrap text-[13px] font-medium min-[1400px]:flex xl:gap-5 xl:text-sm"
         >
           {links.map((link) => (
             <Link key={link.href} href={link.href}>
@@ -132,11 +129,11 @@ function AppHeader() {
             href="/simulador"
             className="btn-primary whitespace-nowrap px-3.5 py-2 text-sm sm:px-4"
           >
-            Simular / Enviar lote
+            Simular<span className="hidden sm:inline"> / Enviar lote</span>
           </Link>
           <button
             type="button"
-            className="btn-outline px-3 py-2 text-sm lg:hidden"
+            className="btn-outline px-3 py-2 text-sm min-[1400px]:hidden"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Fechar menu" : "Abrir menu"}
@@ -150,7 +147,7 @@ function AppHeader() {
         <nav
           id="mobile-nav"
           aria-label="Navegação móvel"
-          className="mx-auto flex max-w-6xl flex-col gap-1 px-4 pb-4 lg:hidden"
+          className="mx-auto flex max-w-6xl flex-col gap-1 px-4 pb-4 min-[1400px]:hidden"
           onKeyDown={(e) => {
             if (e.key === "Escape") setOpen(false);
           }}

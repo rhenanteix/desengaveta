@@ -48,6 +48,8 @@ flowchart LR
 
 O certificado documenta o registro do apagamento informado na vistoria e permite verificação pública. Ele não executa o apagamento do aparelho.
 
+**Procedência verificável:** cada aparelho pode ganhar um passaporte digital (`/passaporte/[código]`, via QR) com as consultas oficiais de IMEI registradas (Anatel Celular Legal + Celular Seguro/BNCR — consulta manual, sem API pública), laudo, fotos reais, bateria, reparos, timeline e hash. A página pública `/procedencia` ensina o cliente a consultar o IMEI ele mesmo (`*#06#`). A Desengaveta avalia e emite o selo; quem vende é a empresa parceira, e o selo exige dela a garantia configurada em [`data/trust-policy.json`](data/trust-policy.json). Detalhes e limites: [docs/procedencia-verificavel.md](docs/procedencia-verificavel.md).
+
 > **Estado atual:** MVP em validação local. O app usa um store em memória; reiniciar o servidor perde os dados. As integrações externas são simuladas, e coleta e pagamento são registrados manualmente. O pacote de banco existe, mas sua conexão ao app ainda é uma etapa de produção. Veja [status e próximos passos](docs/STATUS.md).
 >
 > **Preços de demonstração:** `data/prices.sample.json` contém valores fictícios. Mantenha `PRICE_DATA_VERIFIED=false` até substituir e verificar a base. A prévia da landing também é ilustrativa, sem métricas de clientes reais.
@@ -140,6 +142,7 @@ A landing combina fundo claro, verde profundo, tons naturais e uma prévia visua
 | [Decisões de arquitetura](docs/decisions)   | Contexto e escolhas técnicas               |
 | [Especificação](docs/spec)                  | Critérios e documentação do padrão         |
 | [Dados de preço](docs/price-data.md)        | Como contribuir com uma base verificável   |
+| [Procedência verificável](docs/procedencia-verificavel.md) | Selo, passaporte, consultas oficiais e limites |
 | [Retenção de dados](docs/retention-lgpd.md) | Modelo de política e requisitos de revisão |
 | [Material de lançamento](docs/launch)       | Materiais de apresentação                  |
 

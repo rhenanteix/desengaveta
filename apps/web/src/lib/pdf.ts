@@ -184,4 +184,169 @@ export async function generateCertificatePdf(
   return doc.save();
 }
 
+export interface PassportPdfInput {
+  code: string;
+  hash: string;
+  issuedAt: string;
+  revokedAt?: string;
+  revokeReason?: string;
+  synthetic: boolean;
+  deviceLabel: string;
+  imeis: string[];
+  gradeLabel: string;
+  batteryHealthPct?: number;
+  batteryCycles?: number;
+  invoiceNumber?: string;
+  invoiceAbsentDeclared: boolean;
+  checks: {
+    sourceLabel: string;
+    imeiMasked: string;
+    statusLabel: string;
+    checkedAt: string | null;
+    expired: boolean;
+    synthetic: boolean;
+  }[];
+  repairs: { description: string; performedAt: string }[];
+  warrantyText: string;
+  passportUrl: string;
+  officialLinks: { anatel: string; celularSeguro: string };
+}
+
+/** Quebra texto longo em linhas que cabem na largura (pdf-lib não quebra). */
+function wrapText(
+  text: string,
+  font: Awaited<ReturnType<PDFDocument["embedFont"]>>,
+  size: number,
+  maxWidth: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = "";
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, size) > maxWidth && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [""];
+}
+
+/**
+ * Certificado Digital de Procedência (PDF do passaporte). Honesto por
+ * construção: registra as consultas manuais nos canais oficiais com
+ * data/hora e avisa que "sem restrição na data" não é garantia absoluta —
+ * o cliente pode (e deve) conferir ele mesmo pelos links oficiais.
+ */
+export async function generatePassportPdf(input: PassportPdfInput): Promise<Uint8Array> {
+  const { doc, page, font, bold } = await baseDoc(
+    `Certificado de procedência ${input.code}`,
+  );
+  let current = page;
+  let y = 790;
+  const ensureSpace = (needed: number) => {
+    if (y - needed < 60) {
+      current = doc.addPage([595, 842]);
+      y = 790;
+    }
+  };
+  const write = (
+    text: string,
+    opts: { size?: number; bold?: boolean; color?: typeof INK; gap?: number; x?: number } = {},
+  ) => {
+    const size = opts.size ?? 11;
+    const f = opts.bold ? bold : font;
+    for (const part of wrapText(text, f, size, 595 - 96 - ((opts.x ?? 48) - 48))) {
+      ensureSpace(size + 6);
+      line(current, f, part, opts.x ?? 48, y, size, opts.color ?? INK);
+      y -= size + 6;
+    }
+    y -= opts.gap ?? 2;
+  };
+
+  write("Desengaveta / Aferi", { size: 16, bold: true, color: MINT_DARK, gap: 4 });
+  write("Certificado Digital de Procedência", { size: 14, bold: true, gap: 6 });
+  if (input.synthetic) {
+    write("DEMONSTRAÇÃO — dados fictícios, não é consulta real nem aparelho real.", {
+      bold: true,
+      color: HONEY,
+      gap: 6,
+    });
+  }
+  if (input.revokedAt) {
+    write(`PASSAPORTE REVOGADO em ${input.revokedAt}. ${input.revokeReason ?? ""}`, {
+      bold: true,
+      color: HONEY,
+      gap: 6,
+    });
+  }
+  write(`Aparelho: ${input.deviceLabel}`, { bold: true });
+  write(`Grade: ${input.gradeLabel}`);
+  for (const imei of input.imeis) write(`IMEI: ${imei}`);
+  if (input.batteryHealthPct !== undefined) {
+    write(
+      `Saúde da bateria: ${input.batteryHealthPct}%${input.batteryCycles !== undefined ? ` (${input.batteryCycles} ciclos)` : ""}`,
+    );
+  }
+  write(
+    input.invoiceNumber
+      ? `Nota fiscal de entrada: ${input.invoiceNumber}`
+      : input.invoiceAbsentDeclared
+        ? "Nota fiscal de entrada: ausência declarada por quem entregou o aparelho."
+        : "Nota fiscal de entrada: não registrada.",
+    { gap: 8 },
+  );
+
+  write("Consultas oficiais registradas (feitas manualmente nos canais oficiais)", {
+    size: 12,
+    bold: true,
+    gap: 4,
+  });
+  for (const check of input.checks) {
+    write(
+      `• ${check.sourceLabel} — IMEI ${check.imeiMasked}: ${check.statusLabel}` +
+        (check.checkedAt ? ` em ${check.checkedAt}` : "") +
+        (check.expired ? " (validade vencida — reconsultar)" : "") +
+        (check.synthetic ? " [demonstração]" : ""),
+      { x: 56 },
+    );
+  }
+  write(
+    "Importante: \"sem restrição na data da consulta\" não é garantia absoluta de procedência. Confira você mesmo, gratuitamente, nos canais oficiais: Anatel Celular Legal e Celular Seguro/BNCR (login gov.br). Disque *#06# no aparelho para ver o IMEI na tela; em dual SIM, consulte os dois IMEIs.",
+    { size: 9, color: MUTED, gap: 8 },
+  );
+
+  if (input.repairs.length > 0) {
+    write("Reparos registrados", { size: 12, bold: true, gap: 4 });
+    for (const repair of input.repairs) {
+      write(`• ${repair.performedAt} — ${repair.description}`, { x: 56 });
+    }
+    y -= 6;
+  }
+
+  write("Garantia do selo", { size: 12, bold: true, gap: 4 });
+  write(input.warrantyText, { gap: 8 });
+
+  write(`Código do passaporte: ${input.code}`, { bold: true });
+  write(`Emitido em: ${input.issuedAt}`);
+  write(`Hash SHA-256 do snapshot de emissão: ${input.hash}`, { size: 9, color: MUTED });
+  write(`Passaporte público: ${input.passportUrl}`, { size: 9, color: MUTED });
+  write(`Anatel Celular Legal: ${input.officialLinks.anatel}`, { size: 9, color: MUTED });
+  write(`Celular Seguro: ${input.officialLinks.celularSeguro}`, { size: 9, color: MUTED, gap: 10 });
+
+  try {
+    const dataUrl = await QRCode.toDataURL(input.passportUrl, { width: 200 });
+    const png = await doc.embedPng(dataUrl);
+    ensureSpace(150);
+    current.drawImage(png, { x: 48, y: y - 120, width: 120, height: 120 });
+    line(current, font, "Escaneie para abrir o passaporte.", 48, y - 136, 9, MUTED);
+  } catch {
+    // Sem QR code, o certificado continua válido: código + hash bastam.
+  }
+  return doc.save();
+}
+
 export { brl };

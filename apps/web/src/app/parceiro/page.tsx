@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import InspectionForm, { type InspectionDevice } from "@/components/InspectionForm";
+import ProvenancePanel from "@/components/ProvenancePanel";
 import { t } from "@/lib/i18n";
 
 export default function PartnerPage() {
@@ -123,13 +124,16 @@ export default function PartnerPage() {
       </div>
 
       {selected && (
-        <InspectionForm
-          device={selected}
-          onSaved={() => {
-            setStatus("Vistoria salva.");
-            void loadQueue();
-          }}
-        />
+        <>
+          <InspectionForm
+            device={selected}
+            onSaved={() => {
+              setStatus("Vistoria salva.");
+              void loadQueue();
+            }}
+          />
+          <ProvenancePanel device={selected} />
+        </>
       )}
       {status && <p role="status" className="text-sm font-semibold">{status}</p>}
     </div>
