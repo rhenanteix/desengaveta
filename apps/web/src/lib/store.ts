@@ -5,7 +5,7 @@
 // quando, estado anterior, novo estado e payload.
 // Quando o banco real (packages/db) estiver ligado, esta camada é
 // substituída pela camada de acesso a dados — a API não muda.
-import { createHash, randomUUID } from "crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import {
   quote,
   diffDeclaredVsInspected,
@@ -49,6 +49,14 @@ import {
   type SealChecklist,
 } from "./provenance";
 import { loadTrustPolicy } from "./trust-policy";
+import {
+  claimWithinDeadline,
+  loadWarrantyTerms,
+  warrantyDeadlines,
+  warrantyTermsHash,
+  type ClaimKind,
+  type ClaimStatus,
+} from "./warranty";
 
 export type { DevicePassport, ProvenanceCheck, RepairRecord, SealChecklist };
 
@@ -198,6 +206,89 @@ export interface LotDevice {
   provenanceChecks?: ProvenanceCheck[];
   repairs?: RepairRecord[];
   passport?: DevicePassport;
+  /** API v1: fotos enviadas (EXIF removido), garantia aceita/venda/claims. */
+  photos?: DevicePhoto[];
+  warrantyAcceptances?: WarrantyAcceptance[];
+  warrantySale?: WarrantySale;
+  warrantyClaims?: WarrantyClaim[];
+}
+
+export type PhotoCategory =
+  | "frente" | "verso" | "bordas" | "tela-ligada" | "imei" | "evidencia-consulta" | "outro";
+
+export interface DevicePhoto {
+  id: string;
+  deviceId: string;
+  category: PhotoCategory;
+  format: "jpeg" | "png" | "webp";
+  contentType: string;
+  /** Chave no storage (derivada de ids, nunca do cliente). */
+  storageKey: string;
+  sha256: string;
+  bytes: number;
+  metadataRemoved: boolean;
+  uploadedAt: string;
+  uploadedByOrgId: string;
+}
+
+export interface WarrantyAcceptance {
+  id: string;
+  termsVersion: string;
+  termsHash: string;
+  acceptedAt: string;
+  acceptedByOrgId: string;
+  acceptedByLabel: string;
+  ip?: string;
+  userAgent?: string;
+  synthetic?: boolean;
+}
+
+export interface WarrantySale {
+  soldAt: string;
+  regretEndsAt: string;
+  warrantyEndsAt: string;
+  registeredAt: string;
+  registeredByOrgId: string;
+}
+
+export interface WarrantyClaim {
+  id: string;
+  kind: ClaimKind;
+  description: string;
+  status: ClaimStatus;
+  openedAt: string;
+  openedByOrgId: string;
+  withinDeadline: boolean;
+  resolution?: string;
+  updatedAt: string;
+}
+
+export type ApiScope = "provenance:write" | "photos:write" | "warranty:write" | "passport:read";
+export const API_SCOPES: ApiScope[] = [
+  "provenance:write", "photos:write", "warranty:write", "passport:read",
+];
+
+export interface ApiKeyRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  /** Prefixo visível (ex. dg_live_ab12cd34) — o segredo nunca é guardado. */
+  prefix: string;
+  keyHash: string;
+  scopes: ApiScope[];
+  createdAt: string;
+  createdBy: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+}
+
+export interface IdempotencyRecord {
+  /** escopo = orgId + rota + chave do cliente */
+  id: string;
+  requestHash: string;
+  status: number;
+  responseJson: string;
+  createdAt: string;
 }
 
 export interface Lot {
@@ -399,40 +490,6 @@ export interface TransactionRecord {
   source: "settlement";
 }
 
-// ---------------------------------------------------------------------------
-// Market intelligence (Simulador & Indexador): snapshot cacheado de mercado
-// por modelo+capacidade, alimentando termômetro e empresas (sem checkout).
-// ---------------------------------------------------------------------------
-
-export interface MarketStats {
-  minCents: number;
-  medianCents: number;
-  avgCents: number;
-  maxCents: number;
-  sampleSize: number;
-}
-
-export interface MerchantListing {
-  companyName: string;
-  listingTitle: string;
-  priceCents: number | null;
-  condition: "Novo" | "Seminovo/Recondicionado";
-  url: string;
-  logoDomain: string;
-  source: "mercadolivre" | "serper" | "catalog";
-}
-
-export interface MarketSnapshotRecord {
-  key: string;
-  modelKey: string;
-  capacityGb: number;
-  query: string;
-  stats: MarketStats;
-  companies: MerchantListing[];
-  sources: { mercadolivre: boolean; serper: boolean; catalog: boolean };
-  createdAt: string;
-}
-
 export interface StoreEvent {
   id: string;
   entityType: string;
@@ -478,7 +535,8 @@ type DbState = {
   batchCertificates: Map<string, BatchCertificate>;
   transactions: TransactionRecord[];
   importBatches: ImportBatchRecord[];
-  marketSnapshots: Map<string, MarketSnapshotRecord>;
+  apiKeys: Map<string, ApiKeyRecord>;
+  idempotency: Map<string, IdempotencyRecord>;
   seeded: boolean;
   lotCounter: number;
 };
@@ -504,7 +562,8 @@ const db: DbState =
     batchCertificates: new Map<string, BatchCertificate>(),
     transactions: [] as TransactionRecord[],
     importBatches: [] as ImportBatchRecord[],
-    marketSnapshots: new Map<string, MarketSnapshotRecord>(),
+    apiKeys: new Map<string, ApiKeyRecord>(),
+    idempotency: new Map<string, IdempotencyRecord>(),
     seeded: false,
     lotCounter: 0,
   });
@@ -588,7 +647,8 @@ function ensureBatchOpsState(): void {
   db.batchCertificates ??= new Map<string, BatchCertificate>();
   db.transactions ??= [];
   db.importBatches ??= [];
-  db.marketSnapshots ??= new Map<string, MarketSnapshotRecord>();
+  db.apiKeys ??= new Map<string, ApiKeyRecord>();
+  db.idempotency ??= new Map<string, IdempotencyRecord>();
 }
 
 function slugify(text: string): string {
@@ -949,6 +1009,18 @@ function seedDemoPassport(
     "INSPECTED",
     { action: "seed_demo_passport", synthetic: true },
   );
+  const demoTerms = loadWarrantyTerms();
+  device.warrantyAcceptances = [
+    {
+      id: randomUUID(),
+      termsVersion: demoTerms.version,
+      termsHash: warrantyTermsHash(demoTerms),
+      acceptedAt: checkedAt,
+      acceptedByOrgId: partnerOrgId,
+      acceptedByLabel: "Demonstração (dados fictícios)",
+      synthetic: true,
+    },
+  ];
   issueDevicePassport(device.id, admin, { code: DEMO_PASSPORT_CODE, syntheticDemo: true });
 }
 
@@ -969,7 +1041,8 @@ export function resetStore(): void {
   db.batchCertificates = new Map();
   db.transactions = [];
   db.importBatches = [];
-  db.marketSnapshots = new Map();
+  db.apiKeys = new Map();
+  db.idempotency = new Map();
   db.lotCounter = 0;
   db.seeded = false;
   ensureSeed();
@@ -2226,24 +2299,6 @@ export function getDesengavetaIndex(
 }
 
 // ---------------------------------------------------------------------------
-// Market intelligence: cache de snapshot de mercado (TTL 12h na camada de
-// serviço; aqui só leitura/escrita — ver lib/market/index.ts).
-// ---------------------------------------------------------------------------
-
-export function getMarketSnapshotRecord(key: string): MarketSnapshotRecord | null {
-  ensureSeed();
-  ensureBatchOpsState();
-  return db.marketSnapshots.get(key) ?? null;
-}
-
-export function saveMarketSnapshotRecord(record: MarketSnapshotRecord): MarketSnapshotRecord {
-  ensureSeed();
-  ensureBatchOpsState();
-  db.marketSnapshots.set(record.key, record);
-  return record;
-}
-
-// ---------------------------------------------------------------------------
 // Métricas (painel do admin) — o ativo de dados do projeto
 // ---------------------------------------------------------------------------
 export interface Metrics {
@@ -2373,6 +2428,14 @@ export function getSealChecklistForDevice(
   const device = db.devices.get(deviceId);
   if (!device) throw new Error("Aparelho não encontrado.");
   const inspection = db.inspections.get(deviceId);
+  const uploaded = device.photos ?? [];
+  const realPhotoUrls = uploaded
+    .filter((ph) => ["frente", "verso", "bordas", "tela-ligada"].includes(ph.category))
+    .map((ph) => `/api/v1/photos/${ph.id}`);
+  const imeiPhoto = uploaded.find((ph) => ph.category === "imei");
+  const acceptance = currentWarrantyAcceptance(device, {
+    allowSynthetic: opts.allowSyntheticChecks,
+  });
   return evaluateSealChecklist(
     {
       imeis: deviceImeis(device),
@@ -2381,14 +2444,26 @@ export function getSealChecklistForDevice(
         ? {
             finalized: inspection.finalized,
             batteryHealthPct: inspection.batteryHealthPct,
-            photos: inspection.photos,
-            imeiPhotoUrl: inspection.imeiPhotoUrl,
+            // URL antiga continua aceita; upload da API v1 soma no checklist.
+            photos: [...inspection.photos, ...realPhotoUrls],
+            imeiPhotoUrl:
+              inspection.imeiPhotoUrl ?? (imeiPhoto ? `/api/v1/photos/${imeiPhoto.id}` : undefined),
             locks: inspection.locks,
             wiped: inspection.wiped,
           }
-        : null,
+        : realPhotoUrls.length > 0 || imeiPhoto
+          ? {
+              finalized: false,
+              photos: realPhotoUrls,
+              imeiPhotoUrl: imeiPhoto ? `/api/v1/photos/${imeiPhoto.id}` : undefined,
+              locks: { icloud: false, google: false, mdm: false },
+              wiped: false,
+            }
+          : null,
       invoiceNumber: device.invoiceNumber,
       invoiceAbsentDeclared: device.invoiceAbsentDeclared,
+      warrantyAccepted: Boolean(acceptance),
+      warrantyTermsVersion: acceptance?.termsVersion,
     },
     loadTrustPolicy(),
     opts.now ?? new Date(),
@@ -2411,7 +2486,10 @@ export function recordProvenanceCheck(
     status: RecordableCheckStatus;
     checkedAt?: string;
     evidenceUrl?: string;
+    evidencePhotoId?: string;
     note?: string;
+    origin?: "manual" | "provider";
+    providerExternalId?: string;
   },
   user: SessionUser,
 ): { check: ProvenanceCheck; passportRevoked: boolean } {
@@ -2438,6 +2516,16 @@ export function recordProvenanceCheck(
   if (input.evidenceUrl && !/^https?:\/\//i.test(input.evidenceUrl)) {
     throw new Error("A evidência (print) deve ser uma URL http(s) sem dados pessoais.");
   }
+  if (
+    input.evidencePhotoId &&
+    !(device.photos ?? []).some(
+      (ph) => ph.id === input.evidencePhotoId && ph.category === "evidencia-consulta",
+    )
+  ) {
+    throw new Error(
+      "evidencePhotoId não é uma foto de evidência deste aparelho — envie antes via POST /api/v1/devices/{id}/photos (categoria evidencia-consulta).",
+    );
+  }
   const check: ProvenanceCheck = {
     id: randomUUID(),
     imei,
@@ -2447,6 +2535,9 @@ export function recordProvenanceCheck(
     checkedBy: user.email,
     checkedByLabel: checkedByLabelOf(user),
     evidenceUrl: input.evidenceUrl || undefined,
+    evidencePhotoId: input.evidencePhotoId || undefined,
+    origin: input.origin ?? "manual",
+    providerExternalId: input.providerExternalId || undefined,
     note: input.note?.trim() || undefined,
   };
   device.provenanceChecks = [...(device.provenanceChecks ?? []), check];
@@ -2699,7 +2790,16 @@ export interface PublicPassport {
   timeline: { at: string; label: string }[];
   destinationLabel: string;
   reportHash?: string;
-  warranty: { months: number; regretDays: number; text: string };
+  warranty: {
+    months: number;
+    regretDays: number;
+    text: string;
+    termsVersion?: string;
+    acceptedAt?: string;
+    soldAt?: string;
+    regretEndsAt?: string;
+    warrantyEndsAt?: string;
+  };
   checkValidityDays: number;
   officialLinks: { anatel: string; celularSeguro: string };
 }
@@ -2745,6 +2845,12 @@ function passportTimeline(device: LotDevice, lot: Lot | null): { at: string; lab
         label: `Passaporte revogado: ${device.passport.revokeReason ?? "restrição registrada"}`,
       });
     }
+  }
+  if (device.warrantySale) {
+    entries.push({
+      at: device.warrantySale.soldAt,
+      label: `Venda registrada pela vendedora parceira — arrependimento até ${device.warrantySale.regretEndsAt.slice(0, 10)}, garantia até ${device.warrantySale.warrantyEndsAt.slice(0, 10)}`,
+    });
   }
   const destined = listEvents(device.id).find((e) => e.to === "DESTINED");
   if (destined && device.destination) {
@@ -2812,8 +2918,18 @@ export function getPublicPassport(code: string): PublicPassport | null {
     gradeLabel: gradeLabel(grade, policy),
     batteryHealthPct: inspection?.batteryHealthPct,
     batteryCycles: inspection?.batteryCycles,
-    photos: inspection?.photos ?? [],
-    imeiPhotoUrl: inspection?.imeiPhotoUrl,
+    photos: [
+      ...(inspection?.photos ?? []),
+      ...(device.photos ?? [])
+        .filter((ph) => ["frente", "verso", "bordas", "tela-ligada"].includes(ph.category))
+        .map((ph) => `/api/v1/photos/${ph.id}`),
+    ],
+    imeiPhotoUrl:
+      inspection?.imeiPhotoUrl ??
+      (() => {
+        const ph = (device.photos ?? []).find((x) => x.category === "imei");
+        return ph ? `/api/v1/photos/${ph.id}` : undefined;
+      })(),
     gradesByArea: inspection?.gradesByArea ?? {},
     tests: inspection?.tests ?? {},
     locks: inspection?.locks ?? { icloud: false, google: false, mdm: false },
@@ -2838,10 +2954,307 @@ export function getPublicPassport(code: string): PublicPassport | null {
       months: policy.warrantyMonths,
       regretDays: policy.regretDays,
       text: warrantyText(policy),
+      termsVersion: currentWarrantyAcceptance(device, { allowSynthetic: synthetic })
+        ?.termsVersion,
+      acceptedAt: currentWarrantyAcceptance(device, { allowSynthetic: synthetic })?.acceptedAt,
+      soldAt: device.warrantySale?.soldAt,
+      regretEndsAt: device.warrantySale?.regretEndsAt,
+      warrantyEndsAt: device.warrantySale?.warrantyEndsAt,
     },
     checkValidityDays: policy.checkValidityDays,
     officialLinks: policy.officialLinks,
   };
+}
+
+
+// ---------------------------------------------------------------------------
+// API v1 de parceiro: chaves, fotos, garantia e idempotência.
+// Isolamento: a chave pertence a uma organização e só acessa aparelhos de
+// lotes da própria org (company) ou atribuídos a ela (partner); org
+// platform acessa tudo. Buyer não recebe chave de escrita.
+// ---------------------------------------------------------------------------
+
+export function orgCanAccessDevice(orgId: string, device: LotDevice): boolean {
+  const org = db.orgs.get(orgId);
+  if (!org) return false;
+  if (org.type === "platform") return true;
+  const lot = db.lots.get(device.lotId);
+  if (!lot) return false;
+  return lot.orgId === orgId || lot.partnerOrgId === orgId;
+}
+
+/** Usuário sintético da chave de API para reusar o domínio (eventos etc.). */
+export function apiKeyActorUser(key: ApiKeyRecord): SessionUser {
+  const org = db.orgs.get(key.orgId);
+  return {
+    id: `apikey:${key.id}`,
+    name: `API — ${org?.name ?? key.orgId}`,
+    email: `apikey+${key.prefix}@desengaveta.dev`,
+    orgId: key.orgId,
+    orgType: org?.type ?? "partner",
+    role: org?.type === "platform" ? "admin" : org?.type === "company" ? "company" : "partner",
+  };
+}
+
+export function createApiKey(
+  input: { orgId: string; name: string; scopes: ApiScope[] },
+  admin: SessionUser,
+): { record: ApiKeyRecord; secret: string } {
+  ensureSeed();
+  ensureBatchOpsState();
+  const org = db.orgs.get(input.orgId);
+  if (!org) throw new Error("Organização não encontrada.");
+  if (!input.name?.trim()) throw new Error("Dê um nome à chave (ex.: integração da loja).");
+  const scopes = [...new Set(input.scopes)].filter((sc) => API_SCOPES.includes(sc));
+  if (scopes.length === 0) throw new Error(`Informe ao menos um escopo: ${API_SCOPES.join(", ")}.`);
+  const secret = `dg_live_${randomBytes(24).toString("base64url")}`;
+  const record: ApiKeyRecord = {
+    id: randomUUID(),
+    orgId: org.id,
+    name: input.name.trim(),
+    prefix: secret.slice(0, 16),
+    keyHash: createHash("sha256").update(secret).digest("hex"),
+    scopes,
+    createdAt: nowIso(),
+    createdBy: admin.email,
+  };
+  db.apiKeys.set(record.id, record);
+  return { record, secret };
+}
+
+export function listApiKeys(orgId?: string): Omit<ApiKeyRecord, "keyHash">[] {
+  ensureSeed();
+  ensureBatchOpsState();
+  return [...db.apiKeys.values()]
+    .filter((k) => !orgId || k.orgId === orgId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .map(({ keyHash: _omit, ...rest }) => rest);
+}
+
+export function revokeApiKey(id: string): boolean {
+  ensureSeed();
+  ensureBatchOpsState();
+  const key = db.apiKeys.get(id);
+  if (!key || key.revokedAt) return false;
+  key.revokedAt = nowIso();
+  return true;
+}
+
+/** Autentica Bearer; compara hash em tempo constante e marca lastUsedAt. */
+export function authenticateApiKey(secret: string): ApiKeyRecord | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  if (!secret || secret.length < 20) return null;
+  const hash = Buffer.from(createHash("sha256").update(secret).digest("hex"), "hex");
+  for (const key of db.apiKeys.values()) {
+    if (key.revokedAt) continue;
+    const stored = Buffer.from(key.keyHash, "hex");
+    if (stored.length === hash.length && timingSafeEqual(stored, hash)) {
+      key.lastUsedAt = nowIso();
+      return key;
+    }
+  }
+  return null;
+}
+
+export const MAX_PHOTOS_PER_DEVICE = 24;
+
+export function addDevicePhoto(
+  deviceId: string,
+  input: Omit<DevicePhoto, "id" | "deviceId" | "uploadedAt">,
+  user: SessionUser,
+): DevicePhoto {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  device.photos ??= [];
+  if (device.photos.length >= MAX_PHOTOS_PER_DEVICE) {
+    throw new Error(`Limite de ${MAX_PHOTOS_PER_DEVICE} fotos por aparelho atingido.`);
+  }
+  const photo: DevicePhoto = {
+    ...input,
+    id: randomUUID(),
+    deviceId,
+    uploadedAt: nowIso(),
+  };
+  device.photos.push(photo);
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "photo_uploaded",
+    photoId: photo.id,
+    category: photo.category,
+    sha256: photo.sha256,
+    metadataRemoved: photo.metadataRemoved,
+  });
+  return photo;
+}
+
+export function findDevicePhoto(photoId: string): { device: LotDevice; photo: DevicePhoto } | null {
+  ensureSeed();
+  for (const device of db.devices.values()) {
+    const photo = (device.photos ?? []).find((ph) => ph.id === photoId);
+    if (photo) return { device, photo };
+  }
+  return null;
+}
+
+// --- Garantia ---------------------------------------------------------------
+
+export function currentWarrantyAcceptance(
+  device: LotDevice,
+  opts: { allowSynthetic?: boolean } = {},
+): WarrantyAcceptance | null {
+  const terms = loadWarrantyTerms();
+  const hash = warrantyTermsHash(terms);
+  const candidates = (device.warrantyAcceptances ?? []).filter(
+    (a) =>
+      a.termsVersion === terms.version &&
+      a.termsHash === hash &&
+      (opts.allowSynthetic || !a.synthetic),
+  );
+  return candidates.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt))[0] ?? null;
+}
+
+/** Aceite imutável dos termos vigentes pela vendedora parceira. */
+export function acceptWarrantyTerms(
+  deviceId: string,
+  input: { termsVersion?: string; ip?: string; userAgent?: string },
+  user: SessionUser,
+): WarrantyAcceptance {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const terms = loadWarrantyTerms();
+  if (input.termsVersion && input.termsVersion !== terms.version) {
+    throw new Error(
+      `Versão de termos desatualizada: vigente é ${terms.version}. Busque GET /api/v1/warranty/terms e aceite a versão atual.`,
+    );
+  }
+  const existing = currentWarrantyAcceptance(device);
+  if (existing && existing.acceptedByOrgId === user.orgId) return existing;
+  const acceptance: WarrantyAcceptance = {
+    id: randomUUID(),
+    termsVersion: terms.version,
+    termsHash: warrantyTermsHash(terms),
+    acceptedAt: nowIso(),
+    acceptedByOrgId: user.orgId,
+    acceptedByLabel: checkedByLabelOf(user),
+    ip: input.ip,
+    userAgent: input.userAgent?.slice(0, 300),
+  };
+  device.warrantyAcceptances = [...(device.warrantyAcceptances ?? []), acceptance];
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "warranty_terms_accepted",
+    termsVersion: acceptance.termsVersion,
+    termsHash: acceptance.termsHash,
+  });
+  return acceptance;
+}
+
+export function registerWarrantySale(
+  deviceId: string,
+  input: { soldAt?: string },
+  user: SessionUser,
+): WarrantySale {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  if (!currentWarrantyAcceptance(device)) {
+    throw new Error("Aceite os termos de garantia vigentes antes de registrar a venda.");
+  }
+  if (device.warrantySale) {
+    throw new Error("Venda já registrada para este aparelho (registro imutável).");
+  }
+  const soldAt = input.soldAt ? new Date(input.soldAt) : new Date();
+  if (Number.isNaN(soldAt.getTime()) || soldAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    throw new Error("Data da venda inválida ou no futuro.");
+  }
+  const deadlines = warrantyDeadlines(soldAt.toISOString());
+  const sale: WarrantySale = {
+    soldAt: deadlines.soldAt,
+    regretEndsAt: deadlines.regretEndsAt,
+    warrantyEndsAt: deadlines.warrantyEndsAt,
+    registeredAt: nowIso(),
+    registeredByOrgId: user.orgId,
+  };
+  device.warrantySale = sale;
+  if (!device.destination) device.destination = "resale";
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "warranty_sale_registered",
+    soldAt: sale.soldAt,
+    regretEndsAt: sale.regretEndsAt,
+    warrantyEndsAt: sale.warrantyEndsAt,
+  });
+  return sale;
+}
+
+export function openWarrantyClaim(
+  deviceId: string,
+  input: { kind: ClaimKind; description: string },
+  user: SessionUser,
+): WarrantyClaim {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  if (!device.warrantySale) {
+    throw new Error("Sem venda registrada não há garantia para acionar.");
+  }
+  if (!input.description?.trim()) throw new Error("Descreva o defeito ou o motivo da devolução.");
+  const deadlines = warrantyDeadlines(device.warrantySale.soldAt);
+  const openedAt = nowIso();
+  const within = claimWithinDeadline(input.kind, openedAt, deadlines);
+  const claim: WarrantyClaim = {
+    id: randomUUID(),
+    kind: input.kind,
+    description: input.description.trim().slice(0, 2000),
+    status: "aberto",
+    openedAt,
+    openedByOrgId: user.orgId,
+    withinDeadline: within,
+    updatedAt: openedAt,
+  };
+  device.warrantyClaims = [...(device.warrantyClaims ?? []), claim];
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "warranty_claim_opened",
+    claimId: claim.id,
+    kind: claim.kind,
+    withinDeadline: within,
+  });
+  return claim;
+}
+
+export function updateWarrantyClaim(
+  deviceId: string,
+  claimId: string,
+  input: { status: ClaimStatus; resolution?: string },
+  user: SessionUser,
+): WarrantyClaim {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const claim = (device.warrantyClaims ?? []).find((c) => c.id === claimId);
+  if (!claim) throw new Error("Acionamento não encontrado.");
+  claim.status = input.status;
+  if (input.resolution?.trim()) claim.resolution = input.resolution.trim().slice(0, 2000);
+  claim.updatedAt = nowIso();
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "warranty_claim_updated",
+    claimId: claim.id,
+    status: claim.status,
+  });
+  return claim;
+}
+
+// --- Idempotência -----------------------------------------------------------
+
+export function getIdempotencyRecord(id: string): IdempotencyRecord | null {
+  ensureSeed();
+  ensureBatchOpsState();
+  return db.idempotency.get(id) ?? null;
+}
+
+export function saveIdempotencyRecord(record: IdempotencyRecord): void {
+  ensureBatchOpsState();
+  db.idempotency.set(record.id, record);
 }
 
 // ---------------------------------------------------------------------------
@@ -2868,7 +3281,9 @@ export interface StoreSnapshot {
   batchCertificates?: [string, BatchCertificate][];
   transactions?: TransactionRecord[];
   importBatches?: ImportBatchRecord[];
-  marketSnapshots?: [string, MarketSnapshotRecord][];
+  /** API v1: opcionais por compatibilidade com snapshots antigos. */
+  apiKeys?: ApiKeyRecord[];
+  idempotency?: IdempotencyRecord[];
   seeded: boolean;
   lotCounter: number;
 }
@@ -2894,7 +3309,8 @@ export function serializeStore(): StoreSnapshot {
     batchCertificates: [...db.batchCertificates.entries()],
     transactions: db.transactions,
     importBatches: db.importBatches,
-    marketSnapshots: [...db.marketSnapshots.entries()],
+    apiKeys: [...db.apiKeys.values()],
+    idempotency: [...db.idempotency.values()],
     seeded: db.seeded,
     lotCounter: db.lotCounter,
   };
@@ -2918,7 +3334,8 @@ export function restoreStore(snapshot: StoreSnapshot): void {
   db.batchCertificates = new Map(snapshot.batchCertificates ?? []);
   db.transactions = snapshot.transactions ?? [];
   db.importBatches = snapshot.importBatches ?? [];
-  db.marketSnapshots = new Map(snapshot.marketSnapshots ?? []);
+  db.apiKeys = new Map((snapshot.apiKeys ?? []).map((k) => [k.id, k]));
+  db.idempotency = new Map((snapshot.idempotency ?? []).map((r) => [r.id, r]));
   db.seeded = snapshot.seeded;
   db.lotCounter = snapshot.lotCounter;
   if (!db.seeded) ensureSeed();

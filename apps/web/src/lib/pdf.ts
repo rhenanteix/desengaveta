@@ -350,3 +350,99 @@ export async function generatePassportPdf(input: PassportPdfInput): Promise<Uint
 }
 
 export { brl };
+
+export interface WarrantyTermPdfInput {
+  deviceLabel: string;
+  imeisMasked: string[];
+  passportCode?: string;
+  passportUrl?: string;
+  sellerLabel: string;
+  termsVersion: string;
+  termsHash: string;
+  disclaimer: string;
+  parties: string;
+  clauses: { title: string; text: string }[];
+  acceptedAt?: string;
+  soldAt?: string;
+  regretEndsAt?: string;
+  warrantyEndsAt?: string;
+  synthetic?: boolean;
+}
+
+/**
+ * Termo de garantia do selo em PDF (por aparelho): cláusulas versionadas,
+ * prazos calculados da venda registrada, aceite da vendedora parceira e QR
+ * do passaporte. O disclaimer de modelo/revisão jurídica vai no documento.
+ */
+export async function generateWarrantyTermPdf(
+  input: WarrantyTermPdfInput,
+): Promise<Uint8Array> {
+  const { doc, page, font, bold } = await baseDoc(
+    `Termo de garantia — ${input.deviceLabel}`,
+  );
+  let current = page;
+  let y = 790;
+  const ensureSpace = (needed: number) => {
+    if (y - needed < 60) {
+      current = doc.addPage([595, 842]);
+      y = 790;
+    }
+  };
+  const write = (
+    text: string,
+    opts: { size?: number; bold?: boolean; color?: typeof INK; gap?: number; x?: number } = {},
+  ) => {
+    const size = opts.size ?? 11;
+    const f = opts.bold ? bold : font;
+    for (const part of wrapText(text, f, size, 595 - 96 - ((opts.x ?? 48) - 48))) {
+      ensureSpace(size + 6);
+      line(current, f, part, opts.x ?? 48, y, size, opts.color ?? INK);
+      y -= size + 6;
+    }
+    y -= opts.gap ?? 2;
+  };
+
+  write("Desengaveta / Aferi", { size: 16, bold: true, color: MINT_DARK, gap: 4 });
+  write("Termo de garantia do selo", { size: 14, bold: true, gap: 6 });
+  if (input.synthetic) {
+    write("DEMONSTRAÇÃO — dados fictícios.", { bold: true, color: HONEY, gap: 6 });
+  }
+  write(input.disclaimer, { size: 9, color: HONEY, gap: 8 });
+  write(`Aparelho: ${input.deviceLabel}`, { bold: true });
+  for (const imei of input.imeisMasked) write(`IMEI: ${imei}`);
+  if (input.passportCode) write(`Passaporte digital: ${input.passportCode}`);
+  write(`Empresa vendedora parceira (responsável pela garantia): ${input.sellerLabel}`);
+  write(
+    `Termos versão ${input.termsVersion} — hash SHA-256 ${input.termsHash}`,
+    { size: 9, color: MUTED },
+  );
+  if (input.acceptedAt) write(`Aceite da vendedora registrado em: ${input.acceptedAt}`);
+  if (input.soldAt) {
+    write(`Venda registrada em: ${input.soldAt}`, { bold: true, gap: 2 });
+    if (input.regretEndsAt) write(`Arrependimento sem burocracia até: ${input.regretEndsAt}`);
+    if (input.warrantyEndsAt) write(`Garantia técnica até: ${input.warrantyEndsAt}`, { gap: 8 });
+  } else {
+    write(
+      "Venda ainda não registrada: os prazos de 7 dias e 12 meses contam da data da venda registrada na plataforma.",
+      { gap: 8 },
+    );
+  }
+  write(input.parties, { gap: 8 });
+  for (const clause of input.clauses) {
+    write(clause.title, { size: 12, bold: true, gap: 2 });
+    write(clause.text, { gap: 8 });
+  }
+  if (input.passportUrl) {
+    write(`Passaporte público: ${input.passportUrl}`, { size: 9, color: MUTED, gap: 10 });
+    try {
+      const dataUrl = await QRCode.toDataURL(input.passportUrl, { width: 200 });
+      const png = await doc.embedPng(dataUrl);
+      ensureSpace(150);
+      current.drawImage(png, { x: 48, y: y - 120, width: 120, height: 120 });
+      line(current, font, "Escaneie para abrir o passaporte do aparelho.", 48, y - 136, 9, MUTED);
+    } catch {
+      // Sem QR, o termo continua válido: código + hash bastam.
+    }
+  }
+  return doc.save();
+}

@@ -33,6 +33,7 @@ import {
   saveInspection,
   serializeStore,
   updateDeviceProvenanceDetails,
+  acceptWarrantyTerms,
   type SessionUser,
 } from "./store";
 
@@ -67,6 +68,8 @@ function completeInput(): SealChecklistInput {
       wiped: true,
     },
     invoiceNumber: "NF-123",
+    warrantyAccepted: true,
+    warrantyTermsVersion: "1.0.0-modelo",
   };
 }
 
@@ -285,6 +288,9 @@ describe("store: passaporte", () => {
       { imei: IMEI, source: "celular-seguro", status: "sem-restricao" },
       partnerUser(),
     );
+    // Sem aceite da garantia vigente, o selo não emite (API v1).
+    expect(getSealChecklistForDevice(deviceId).complete).toBe(false);
+    acceptWarrantyTerms(deviceId, {}, partnerUser());
     expect(getSealChecklistForDevice(deviceId).complete).toBe(true);
 
     const passport = issueDevicePassport(deviceId, partnerUser());
@@ -309,6 +315,7 @@ describe("store: passaporte", () => {
     for (const source of ["anatel", "celular-seguro"] as const) {
       recordProvenanceCheck(deviceId, { imei: IMEI, source, status: "sem-restricao" }, partnerUser());
     }
+    acceptWarrantyTerms(deviceId, {}, partnerUser());
     const passport = issueDevicePassport(deviceId, partnerUser());
     const result = recordProvenanceCheck(
       deviceId,
