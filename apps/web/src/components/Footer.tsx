@@ -2,42 +2,11 @@ import Link from "next/link";
 import { b2bBrand, consumerBrand, instagramUrl } from "@/lib/brands";
 import { t } from "@/lib/i18n";
 import { isPricesVerified } from "@/lib/prices";
-import { NewsletterForm } from "@/components/landing/LandingForms";
 import FooterSwitch from "@/components/FooterSwitch";
-import LandingLogo from "@/components/LandingLogo";
-
-// Footer da landing UX Pilot (só na home): logo, navegação, contato, newsletter.
-function LandingFooter() {
-  return (
-    <footer className="border-t border-uv-soft bg-uv-bg text-uv-ink">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
-        <div>
-          <LandingLogo className="h-14" />
-          <p className="mt-3 text-sm text-[#4a4560]">Seu celular parado, com preço justo.</p>
-        </div>
-        <nav aria-label="Navegação do rodapé" className="flex flex-col gap-2.5 text-sm">
-          <p className="font-bold">Navegação</p>
-          <Link href="/#como-funciona" className="text-[#4a4560] hover:text-uv">Como funciona</Link>
-          <Link href="/#grading" className="text-[#4a4560] hover:text-uv">Grading</Link>
-          <Link href="/procedencia" className="text-[#4a4560] hover:text-uv">Procedência verificável</Link>
-          <Link href="/#empresas" className="text-[#4a4560] hover:text-uv">Empresas</Link>
-        </nav>
-        <nav aria-label="Contato" className="flex flex-col gap-2.5 text-sm">
-          <p className="font-bold">Contato</p>
-          <Link href="/#contato" className="text-[#4a4560] hover:text-uv">Fale com a gente</Link>
-          <Link href="/privacidade" className="text-[#4a4560] hover:text-uv">Privacidade</Link>
-        </nav>
-        <div id="newsletter" className="scroll-mt-24">
-          <p className="mb-3 text-sm font-bold">Newsletter</p>
-          <NewsletterForm />
-        </div>
-      </div>
-    </footer>
-  );
-}
 
 export default function Footer() {
-  return <FooterSwitch landing={<LandingFooter />} app={<AppFooter />} />;
+  // Home mínima tem footer simples próprio — sem duplicar.
+  return <FooterSwitch landing={null} app={<AppFooter />} />;
 }
 
 function AppFooter() {
@@ -66,18 +35,13 @@ function AppFooter() {
         </div>
         <nav aria-label="Links do rodapé" className="flex flex-col gap-2 text-sm">
           <span className="font-bold uppercase tracking-wide text-stone-500">Navegação</span>
-          <Link href="/#como-funciona">{t.nav.howItWorks}</Link>
-          <Link href="/#grading">{t.nav.grading}</Link>
-          <Link href="/#empresas">{t.nav.business}</Link>
+          <Link href="/procedencia">Procedência verificável</Link>
+          <Link href="/documentacao/api">API para parceiros</Link>
           <Link href="/simulador">{t.nav.simulator}</Link>
           <Link href="/spec">Spec G1–G5 completa</Link>
-          <Link href="/#codigo-aberto">{t.nav.openSource}</Link>
-          <Link href="/#faq">{t.nav.faq}</Link>
         </nav>
         <nav aria-label="Fale com a gente" className="flex flex-col gap-2 text-sm">
           <span className="font-bold uppercase tracking-wide text-stone-500">Contato</span>
-          <Link href="/#contato">{t.nav.contact}</Link>
-          <Link href="/#newsletter">{t.forms.newsletterTitle}</Link>
           <Link href="/privacidade">{t.footer.privacy}</Link>
           <Link href="/verificar">{t.footer.verify}</Link>
           <a href="https://github.com/rhenanteix/desengaveta" target="_blank" rel="noreferrer">
