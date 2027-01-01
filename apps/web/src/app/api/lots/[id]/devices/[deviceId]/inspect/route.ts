@@ -37,6 +37,15 @@ const inspectSchema = z.object({
   liquidDamage: z.boolean(),
   wiped: z.boolean(),
   batteryHealthPct: z.number().int().min(0).max(100).optional(),
+  batteryCycles: z.number().int().min(0).max(100000).optional(),
+  imeiPhotoUrl: z
+    .string()
+    .url()
+    .max(500)
+    .refine((u) => /\.(jpg|jpeg|png|webp)(\?.*)?$/i.test(u), {
+      message: "A foto do IMEI deve ser JPG, PNG ou WebP.",
+    })
+    .optional(),
   originalParts: z.boolean().optional(),
   wipeMethod: z
     .enum(["nist-800-88-purge", "nist-800-88-clear", "factory-reset", "other"])

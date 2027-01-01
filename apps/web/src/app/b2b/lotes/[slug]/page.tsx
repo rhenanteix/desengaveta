@@ -11,6 +11,7 @@ import {
   listOrgs,
   maskImei,
   opsStatusOfLot,
+  passportStatusOfDevice,
 } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -132,6 +133,15 @@ export default function LotBookPage({ params }: { params: { slug: string } }) {
                   <span className="font-mono text-xs">{maskImei(d.imei)}</span>
                 </span>
                 <span className="flex items-center gap-2">
+                  {/* Só o status: o código do passaporte é capability e não
+                      aparece em listagem (IMEI completo só no passaporte). */}
+                  <span className="badge">
+                    {passportStatusOfDevice(d).status === "emitido"
+                      ? "Passaporte emitido"
+                      : passportStatusOfDevice(d).status === "revogado"
+                        ? "Passaporte revogado"
+                        : "Sem passaporte"}
+                  </span>
                   <span className="badge">{d.inspectedGrade ?? d.declaredGrade ?? "—"}</span>
                   {insp?.reportHash && (
                     <a

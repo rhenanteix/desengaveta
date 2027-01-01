@@ -6,6 +6,7 @@ import {
   getLot,
   listOrgs,
   maskImei,
+  passportStatusOfDevice,
 } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export default function LaudoPage({ params }: { params: { hash: string } }) {
   const device = getDevicesOfLot(inspection.lotId).find((d) => d.id === inspection.deviceId);
   if (!device) notFound();
   const company = listOrgs().find((o) => o.id === (lot?.orgId ?? ""));
+  const passport = passportStatusOfDevice(device);
   const tests = Object.entries(inspection.tests);
 
   return (
@@ -62,9 +64,31 @@ export default function LaudoPage({ params }: { params: { hash: string } }) {
           {inspection.batteryHealthPct !== undefined && (
             <div className="flex items-center justify-between border-b border-stone-100 py-1 dark:border-stone-800">
               <dt>Saúde da bateria</dt>
-              <dd className="font-mono font-semibold">{inspection.batteryHealthPct}%</dd>
+              <dd className="font-mono font-semibold">
+                {inspection.batteryHealthPct}%
+                {inspection.batteryCycles !== undefined
+                  ? ` · ${inspection.batteryCycles} ciclos`
+                  : ""}
+              </dd>
             </div>
           )}
+          <div className="flex items-center justify-between border-b border-stone-100 py-1 dark:border-stone-800">
+            <dt>Passaporte de procedência</dt>
+            <dd className="font-semibold">
+              {passport.status === "emitido" ? (
+                <a
+                  className="text-mint-dark underline"
+                  href={`/passaporte/${passport.code}`}
+                >
+                  Emitido{passport.synthetic ? " (demonstração)" : ""} — ver passaporte
+                </a>
+              ) : passport.status === "revogado" ? (
+                "Revogado"
+              ) : (
+                "Ainda não emitido"
+              )}
+            </dd>
+          </div>
           <div className="flex items-center justify-between border-b border-stone-100 py-1 dark:border-stone-800">
             <dt>Peças originais</dt>
             <dd className="font-semibold">

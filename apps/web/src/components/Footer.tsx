@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { isPricesVerified } from "@/lib/prices";
 import { NewsletterForm } from "@/components/landing/LandingForms";
 import FooterSwitch from "@/components/FooterSwitch";
+import LandingLogo from "@/components/LandingLogo";
 
 // Footer da landing UX Pilot (só na home): logo, navegação, contato, newsletter.
 function LandingFooter() {
@@ -11,19 +12,14 @@ function LandingFooter() {
     <footer className="border-t border-uv-soft bg-uv-bg text-uv-ink">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1.4fr]">
         <div>
-          <img
-            src="/brand/logo-landing.png"
-            alt="desengaveta"
-            width={1110}
-            height={368}
-            className="h-14 w-auto"
-          />
+          <LandingLogo className="h-14" />
           <p className="mt-3 text-sm text-[#4a4560]">Seu celular parado, com preço justo.</p>
         </div>
         <nav aria-label="Navegação do rodapé" className="flex flex-col gap-2.5 text-sm">
           <p className="font-bold">Navegação</p>
           <Link href="/#como-funciona" className="text-[#4a4560] hover:text-uv">Como funciona</Link>
           <Link href="/#grading" className="text-[#4a4560] hover:text-uv">Grading</Link>
+          <Link href="/procedencia" className="text-[#4a4560] hover:text-uv">Procedência verificável</Link>
           <Link href="/#empresas" className="text-[#4a4560] hover:text-uv">Empresas</Link>
         </nav>
         <nav aria-label="Contato" className="flex flex-col gap-2.5 text-sm">

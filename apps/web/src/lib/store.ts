@@ -28,6 +28,29 @@ import {
   getActivePriceVersion,
   loadPriceTableRegistry,
 } from "./price-versions";
+import {
+  CHECK_SOURCE_LABEL,
+  CHECK_STATUS_LABEL,
+  DEMO_PASSPORT_CODE,
+  evaluateSealChecklist,
+  gradeLabel,
+  isCheckExpired,
+  isValidImei,
+  latestCheck,
+  maskImeiDigits,
+  normalizeImei,
+  passportHash,
+  warrantyText,
+  type DevicePassport,
+  type OfficialCheckSource,
+  type ProvenanceCheck,
+  type RecordableCheckStatus,
+  type RepairRecord,
+  type SealChecklist,
+} from "./provenance";
+import { loadTrustPolicy } from "./trust-policy";
+
+export type { DevicePassport, ProvenanceCheck, RepairRecord, SealChecklist };
 
 // ---------------------------------------------------------------------------
 // Tipos
@@ -167,6 +190,14 @@ export interface LotDevice {
   finalPrice?: number;
   decision?: "accepted" | "rejected";
   destination?: "resale" | "parts" | "recycling";
+  /** Procedência verificável (confiança radical): todos opcionais e
+   *  retrocompatíveis com snapshots antigos. */
+  imei2?: string;
+  invoiceNumber?: string;
+  invoiceAbsentDeclared?: boolean;
+  provenanceChecks?: ProvenanceCheck[];
+  repairs?: RepairRecord[];
+  passport?: DevicePassport;
 }
 
 export interface Lot {
@@ -222,6 +253,10 @@ export interface InspectionInput {
   wiped: boolean;
   /** Operação B2B (M3): saúde da bateria medida (%), peças originais e método de sanitização. */
   batteryHealthPct?: number;
+  /** Procedência: ciclos de bateria (quando o aparelho informa) e foto
+   *  do IMEI na tela (*#06#). */
+  batteryCycles?: number;
+  imeiPhotoUrl?: string;
   originalParts?: boolean;
   wipeMethod?: WipeMethod;
   notes?: string;
@@ -553,11 +588,11 @@ export function modelKeyOf(device: Pick<LotDevice, "brand" | "model" | "storageG
   return `${device.brand}|${device.model}|${device.storageGb}`.toLowerCase();
 }
 
-/** IMEI mascarado para exibição pública (laudo): primeiros 6 e últimos 2. */
+/** IMEI mascarado para exibição pública (laudo/listagens): primeiros 6 e
+ *  últimos 2. O IMEI completo só aparece na página do passaporte, acessada
+ *  pelo código/QR (capability, noindex). */
 export function maskImei(imei: string): string {
-  const digits = imei.replace(/\D/g, "");
-  if (digits.length < 8) return "••••";
-  return `${digits.slice(0, 6)}••••••${digits.slice(-2)}`;
+  return maskImeiDigits(imei);
 }
 
 // ---------------------------------------------------------------------------
@@ -734,6 +769,150 @@ export function ensureSeed(): void {
     };
     db.devices.set(device.id, device);
   }
+
+  seedDemoPassport(company.id, partner.id, users[0], pick);
+}
+
+/** Foto de exemplo do seed: SVG inline rotulado como demonstração (sem
+ *  depender de rede e sem fingir foto real de aparelho). */
+function demoPhoto(label: string, detail: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480">` +
+    `<rect width="640" height="480" fill="#ede9ff"/>` +
+    `<rect x="220" y="60" width="200" height="360" rx="28" fill="#ffffff" stroke="#6c4cf1" stroke-width="6"/>` +
+    `<text x="320" y="215" font-family="sans-serif" font-size="30" font-weight="bold" fill="#5838d6" text-anchor="middle">${label}</text>` +
+    `<text x="320" y="258" font-family="sans-serif" font-size="19" fill="#4a4560" text-anchor="middle">${detail}</text>` +
+    `<text x="320" y="455" font-family="sans-serif" font-size="17" fill="#4a4560" text-anchor="middle">Foto de exemplo — demonstração, dados fictícios</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+/**
+ * Aparelho demo sintético com passaporte de EXEMPLO: permite demonstrar a
+ * página pública sem fingir consulta real. Todas as consultas/fotos são
+ * marcadas synthetic e a exibição pública carrega o selo de demonstração.
+ */
+function seedDemoPassport(
+  companyOrgId: string,
+  partnerOrgId: string,
+  admin: SessionUser,
+  pick: (brand: string, model: string) => { brand: string; model: string; storageGb: number },
+): void {
+  const model = pick("Apple", "iPhone 13");
+  const imei = makeImei("35309505171665");
+  const imei2 = makeImei("35309505171666");
+  const lot = createLotInternal(
+    companyOrgId,
+    "Lote demo — passaporte de exemplo (sintético)",
+    { actorId: admin.id, actorRole: "platform", orgId: admin.orgId },
+    { isSynthetic: true },
+  );
+  lot.partnerOrgId = partnerOrgId;
+  lot.state = "IN_INSPECTION";
+  const checkedAt = nowIso();
+  const device: LotDevice = {
+    id: randomUUID(),
+    lotId: lot.id,
+    imei,
+    imei2,
+    brand: model.brand,
+    model: model.model,
+    storageGb: model.storageGb,
+    acquiredYear: 2022,
+    declaredGrade: "G2",
+    mdmStatus: "unlocked",
+    imeiValid: true,
+    invoiceNumber: "EXEMPLO-0001 (fictícia)",
+    invoiceAbsentDeclared: false,
+    state: "INSPECTED",
+    inspectedGrade: "G2",
+    provenanceChecks: (["anatel", "celular-seguro"] as OfficialCheckSource[]).flatMap(
+      (source) =>
+        [imei, imei2].map((target) => ({
+          id: randomUUID(),
+          imei: target,
+          source,
+          status: "sem-restricao" as RecordableCheckStatus,
+          checkedAt,
+          checkedBy: "seed-demonstracao",
+          checkedByLabel: "Demonstração (dados fictícios)",
+          note: "Registro sintético de exemplo — não é uma consulta real.",
+          synthetic: true,
+        })),
+    ),
+    repairs: [
+      {
+        id: randomUUID(),
+        description: "Troca de bateria por peça original (exemplo fictício)",
+        performedAt: checkedAt,
+        performedByLabel: "Demonstração (dados fictícios)",
+        originalPart: true,
+      },
+    ],
+  };
+  db.devices.set(device.id, device);
+  const inspection: Inspection = {
+    id: randomUUID(),
+    deviceId: device.id,
+    lotId: lot.id,
+    grade: "G2",
+    finalized: true,
+    createdAt: checkedAt,
+    finalizedAt: checkedAt,
+    answers: answersForGrade("G2"),
+    gradesByArea: {
+      screen: "G2",
+      body: "G2",
+      edges: "G2",
+      cameras: "G2",
+      battery: "G2",
+      functions: "G2",
+      accessories: "G2",
+    },
+    tests: {
+      touch: true,
+      wifi: true,
+      bluetooth: true,
+      speaker: true,
+      mic: true,
+      charging: true,
+      buttons: true,
+      fingerprint: true,
+      cameras: true,
+    },
+    photos: [
+      demoPhoto("Frente", "tela ligada, sem trincas"),
+      demoPhoto("Verso", "carcaça com marcas leves"),
+      demoPhoto("Bordas", "detalhe dos cantos"),
+      demoPhoto("Tela ligada", "brilho e toque testados"),
+    ],
+    imeiRead: imei,
+    locks: { icloud: false, google: false, mdm: false },
+    replacedParts: true,
+    replacedPartsDetail: "Bateria trocada por peça original (exemplo fictício).",
+    liquidDamage: false,
+    wiped: true,
+    batteryHealthPct: 89,
+    batteryCycles: 412,
+    imeiPhotoUrl: demoPhoto("*#06#", `IMEI ${maskImeiDigits(imei)}`),
+    originalParts: true,
+    wipeMethod: "nist-800-88-purge",
+    notes: "Laudo de demonstração com dados fictícios — não é um aparelho real.",
+    inspectorName: "Demonstração (dados fictícios)",
+  };
+  inspection.reportHash = createHash("sha256")
+    .update(JSON.stringify({ deviceId: device.id, grade: "G2", demo: true, at: checkedAt }))
+    .digest("hex");
+  db.inspections.set(device.id, inspection);
+  appendEvent(
+    "device",
+    device.id,
+    { actorId: admin.id, actorRole: "platform", orgId: admin.orgId },
+    null,
+    "INSPECTED",
+    { action: "seed_demo_passport", synthetic: true },
+  );
+  issueDevicePassport(device.id, admin, { code: DEMO_PASSPORT_CODE, syntheticDemo: true });
 }
 
 export function resetStore(): void {
@@ -1491,6 +1670,8 @@ export function saveInspection(
           grade,
           answers,
           batteryHealthPct: input.batteryHealthPct ?? null,
+          batteryCycles: input.batteryCycles ?? null,
+          imeiPhotoUrl: input.imeiPhotoUrl ?? null,
           originalParts: input.originalParts ?? !input.replacedParts,
           wipeMethod: input.wipeMethod ?? null,
           at: inspection.finalizedAt,
@@ -2097,6 +2278,513 @@ export function getMetrics(): Metrics {
       leads: db.leads.size,
       certificates: db.certificates.size,
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Procedência verificável: consultas oficiais registradas, reparos,
+// checklist do selo, passaporte digital e DTO público sem PII.
+// ---------------------------------------------------------------------------
+
+export class SealChecklistError extends Error {
+  missing: string[];
+  constructor(missing: string[]) {
+    super(`Checklist do selo incompleto — falta: ${missing.join("; ")}`);
+    this.name = "SealChecklistError";
+    this.missing = missing;
+  }
+}
+
+export function getDeviceById(deviceId: string): LotDevice | null {
+  ensureSeed();
+  return db.devices.get(deviceId) ?? null;
+}
+
+function deviceImeis(device: LotDevice): string[] {
+  return [device.imei, device.imei2].filter((i): i is string => Boolean(i));
+}
+
+function checkedByLabelOf(user: SessionUser): string {
+  if (user.role === "admin") return "Desengaveta (plataforma)";
+  return db.orgs.get(user.orgId)?.name ?? "Empresa parceira";
+}
+
+export function getSealChecklistForDevice(
+  deviceId: string,
+  opts: { allowSyntheticChecks?: boolean; now?: Date } = {},
+): SealChecklist {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const inspection = db.inspections.get(deviceId);
+  return evaluateSealChecklist(
+    {
+      imeis: deviceImeis(device),
+      checks: device.provenanceChecks ?? [],
+      inspection: inspection
+        ? {
+            finalized: inspection.finalized,
+            batteryHealthPct: inspection.batteryHealthPct,
+            photos: inspection.photos,
+            imeiPhotoUrl: inspection.imeiPhotoUrl,
+            locks: inspection.locks,
+            wiped: inspection.wiped,
+          }
+        : null,
+      invoiceNumber: device.invoiceNumber,
+      invoiceAbsentDeclared: device.invoiceAbsentDeclared,
+    },
+    loadTrustPolicy(),
+    opts.now ?? new Date(),
+    { allowSyntheticChecks: opts.allowSyntheticChecks },
+  );
+}
+
+/**
+ * Registra uma consulta feita MANUALMENTE no canal oficial (Anatel Celular
+ * Legal ou Celular Seguro/BNCR). O sistema não consulta base nenhuma —
+ * quem consultou declara fonte, status, data/hora e evidência opcional.
+ * Se o resultado for "com restrição" e houver passaporte vigente, ele é
+ * revogado na hora.
+ */
+export function recordProvenanceCheck(
+  deviceId: string,
+  input: {
+    imei: string;
+    source: OfficialCheckSource;
+    status: RecordableCheckStatus;
+    checkedAt?: string;
+    evidenceUrl?: string;
+    note?: string;
+  },
+  user: SessionUser,
+): { check: ProvenanceCheck; passportRevoked: boolean } {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const imei = normalizeImei(input.imei);
+  if (!deviceImeis(device).map(normalizeImei).includes(imei)) {
+    throw new Error("O IMEI consultado não é o IMEI (nem o IMEI 2) deste aparelho.");
+  }
+  if (!["anatel", "celular-seguro"].includes(input.source)) {
+    throw new Error("Fonte inválida: use Anatel (Celular Legal) ou Celular Seguro/BNCR.");
+  }
+  if (!["sem-restricao", "com-restricao", "inconclusivo"].includes(input.status)) {
+    throw new Error("Status inválido para registro de consulta.");
+  }
+  const checkedAt = input.checkedAt ? new Date(input.checkedAt) : new Date();
+  if (Number.isNaN(checkedAt.getTime())) {
+    throw new Error("Data/hora da consulta inválida.");
+  }
+  if (checkedAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    throw new Error("A data/hora da consulta não pode estar no futuro.");
+  }
+  if (input.evidenceUrl && !/^https?:\/\//i.test(input.evidenceUrl)) {
+    throw new Error("A evidência (print) deve ser uma URL http(s) sem dados pessoais.");
+  }
+  const check: ProvenanceCheck = {
+    id: randomUUID(),
+    imei,
+    source: input.source,
+    status: input.status,
+    checkedAt: checkedAt.toISOString(),
+    checkedBy: user.email,
+    checkedByLabel: checkedByLabelOf(user),
+    evidenceUrl: input.evidenceUrl || undefined,
+    note: input.note?.trim() || undefined,
+  };
+  device.provenanceChecks = [...(device.provenanceChecks ?? []), check];
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "provenance_check",
+    source: check.source,
+    status: check.status,
+    imeiMasked: maskImeiDigits(imei),
+    checkedAt: check.checkedAt,
+  });
+  let passportRevoked = false;
+  if (input.status === "com-restricao" && device.passport && !device.passport.revokedAt) {
+    device.passport = {
+      ...device.passport,
+      revokedAt: nowIso(),
+      revokeReason: `Consulta ${CHECK_SOURCE_LABEL[input.source]} registrou restrição para o IMEI ${maskImeiDigits(imei)}.`,
+    };
+    passportRevoked = true;
+    appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+      action: "passport_revoked",
+      code: device.passport.code,
+      reason: device.passport.revokeReason,
+    });
+  }
+  return { check, passportRevoked };
+}
+
+export function addRepair(
+  deviceId: string,
+  input: {
+    description: string;
+    performedAt?: string;
+    performedByLabel?: string;
+    originalPart?: boolean;
+  },
+  user: SessionUser,
+): RepairRecord {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  if (!input.description?.trim()) throw new Error("Descreva o reparo realizado.");
+  const performedAt = input.performedAt ? new Date(input.performedAt) : new Date();
+  if (Number.isNaN(performedAt.getTime()) || performedAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    throw new Error("Data do reparo inválida ou no futuro.");
+  }
+  const repair: RepairRecord = {
+    id: randomUUID(),
+    description: input.description.trim(),
+    performedAt: performedAt.toISOString(),
+    performedByLabel: input.performedByLabel?.trim() || checkedByLabelOf(user),
+    originalPart: input.originalPart,
+  };
+  device.repairs = [...(device.repairs ?? []), repair];
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "repair_added",
+    description: repair.description,
+  });
+  return repair;
+}
+
+/** IMEI 2 (dual SIM) e nota fiscal de entrada / ausência declarada. */
+export function updateDeviceProvenanceDetails(
+  deviceId: string,
+  input: {
+    imei2?: string | null;
+    invoiceNumber?: string | null;
+    invoiceAbsentDeclared?: boolean;
+  },
+  user: SessionUser,
+): LotDevice {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  if (input.imei2 !== undefined) {
+    if (input.imei2 === null || input.imei2.trim() === "") {
+      device.imei2 = undefined;
+    } else {
+      const imei2 = normalizeImei(input.imei2);
+      if (!isValidImei(imei2)) {
+        throw new Error("IMEI 2 inválido (15 dígitos com dígito verificador) — confira com *#06#.");
+      }
+      if (imei2 === normalizeImei(device.imei)) {
+        throw new Error("O IMEI 2 não pode ser igual ao IMEI principal.");
+      }
+      device.imei2 = imei2;
+    }
+  }
+  if (input.invoiceNumber !== undefined) {
+    device.invoiceNumber = input.invoiceNumber?.trim() || undefined;
+    if (device.invoiceNumber) device.invoiceAbsentDeclared = false;
+  }
+  if (input.invoiceAbsentDeclared !== undefined) {
+    device.invoiceAbsentDeclared = input.invoiceAbsentDeclared;
+    if (input.invoiceAbsentDeclared) device.invoiceNumber = undefined;
+  }
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "provenance_details",
+    hasImei2: Boolean(device.imei2),
+    hasInvoice: Boolean(device.invoiceNumber),
+    invoiceAbsentDeclared: Boolean(device.invoiceAbsentDeclared),
+  });
+  return device;
+}
+
+/**
+ * Emite o passaporte digital do aparelho — só com o checklist do selo
+ * completo; senão lança SealChecklistError listando o que falta.
+ * `syntheticDemo` é exclusivo do seed de demonstração (consultas sintéticas
+ * rotuladas); a API nunca o passa.
+ */
+export function issueDevicePassport(
+  deviceId: string,
+  user: SessionUser,
+  opts: { code?: string; syntheticDemo?: boolean } = {},
+): DevicePassport {
+  ensureSeed();
+  const device = db.devices.get(deviceId);
+  if (!device) throw new Error("Aparelho não encontrado.");
+  const checklist = getSealChecklistForDevice(deviceId, {
+    allowSyntheticChecks: opts.syntheticDemo,
+  });
+  if (!checklist.complete) throw new SealChecklistError(checklist.missing);
+  const policy = loadTrustPolicy();
+  const inspection = db.inspections.get(deviceId);
+  const issuedAt = nowIso();
+  let code = opts.code?.trim().toUpperCase();
+  if (!code) {
+    do {
+      code = `DG-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`;
+    } while ([...db.devices.values()].some((d) => d.passport?.code === code));
+  }
+  const checksSummary = deviceImeis(device).flatMap((imei) =>
+    (["anatel", "celular-seguro"] as OfficialCheckSource[]).map((source) => {
+      const check = latestCheck(device.provenanceChecks ?? [], imei, source, {
+        allowSynthetic: opts.syntheticDemo,
+      });
+      return {
+        imei: normalizeImei(imei),
+        source,
+        status: check?.status ?? "nao-consultado",
+        checkedAt: check?.checkedAt ?? null,
+      };
+    }),
+  );
+  const grade = device.inspectedGrade ?? inspection?.grade ?? "G3";
+  const snapshot: Record<string, unknown> = {
+    code,
+    deviceLabel: `${device.brand} ${device.model} ${device.storageGb}GB`,
+    imeis: deviceImeis(device).map(normalizeImei),
+    grade,
+    batteryHealthPct: inspection?.batteryHealthPct ?? null,
+    batteryCycles: inspection?.batteryCycles ?? null,
+    invoiceNumber: device.invoiceNumber ?? null,
+    invoiceAbsentDeclared: Boolean(device.invoiceAbsentDeclared),
+    reportHash: inspection?.reportHash ?? null,
+    checks: checksSummary,
+    issuedAt,
+    policyVersion: policy.version,
+    warrantyMonths: policy.warrantyMonths,
+    regretDays: policy.regretDays,
+    synthetic: Boolean(opts.syntheticDemo),
+  };
+  const passport: DevicePassport = {
+    code,
+    hash: passportHash(snapshot),
+    issuedAt,
+    issuedBy: user.email,
+    synthetic: Boolean(opts.syntheticDemo) || undefined,
+    snapshot,
+  };
+  device.passport = passport;
+  appendEvent("device", device.id, actorOf(user), device.state, device.state, {
+    action: "passport_issued",
+    code,
+    hash: passport.hash,
+    synthetic: Boolean(opts.syntheticDemo),
+  });
+  return passport;
+}
+
+export function passportStatusOfDevice(device: LotDevice): {
+  status: "emitido" | "revogado" | "sem-passaporte";
+  code?: string;
+  synthetic?: boolean;
+  issuedAt?: string;
+} {
+  if (!device.passport) return { status: "sem-passaporte" };
+  return {
+    status: device.passport.revokedAt ? "revogado" : "emitido",
+    code: device.passport.code,
+    synthetic: device.passport.synthetic,
+    issuedAt: device.passport.issuedAt,
+  };
+}
+
+export function getDemoPassportCode(): string | null {
+  ensureSeed();
+  const demo = [...db.devices.values()].find(
+    (d) => d.passport?.synthetic && d.passport.code === DEMO_PASSPORT_CODE,
+  );
+  return demo?.passport?.code ?? null;
+}
+
+export interface PublicPassportCheck {
+  imei: string;
+  imeiMasked: string;
+  source: OfficialCheckSource;
+  sourceLabel: string;
+  status: string;
+  statusLabel: string;
+  checkedAt: string | null;
+  checkedByLabel: string | null;
+  evidenceUrl?: string;
+  expired: boolean;
+  synthetic: boolean;
+}
+
+export interface PublicPassport {
+  code: string;
+  hash: string;
+  issuedAt: string;
+  revokedAt?: string;
+  revokeReason?: string;
+  synthetic: boolean;
+  deviceLabel: string;
+  brand: string;
+  model: string;
+  storageGb: number;
+  /** IMEI completo: só neste DTO, acessado pelo código/QR (capability). */
+  imeis: string[];
+  grade: Grade;
+  gradeLabel: string;
+  batteryHealthPct?: number;
+  batteryCycles?: number;
+  photos: string[];
+  imeiPhotoUrl?: string;
+  gradesByArea: Record<string, string>;
+  tests: Record<string, boolean>;
+  locks: { icloud: boolean; google: boolean; mdm: boolean };
+  wiped: boolean;
+  wipeMethod?: string;
+  originalParts?: boolean;
+  replacedPartsDetail?: string;
+  liquidDamage: boolean;
+  notes?: string;
+  invoiceNumber?: string;
+  invoiceAbsentDeclared: boolean;
+  checks: PublicPassportCheck[];
+  repairs: RepairRecord[];
+  timeline: { at: string; label: string }[];
+  destinationLabel: string;
+  reportHash?: string;
+  warranty: { months: number; regretDays: number; text: string };
+  checkValidityDays: number;
+  officialLinks: { anatel: string; celularSeguro: string };
+}
+
+const DESTINATION_LABEL: Record<string, string> = {
+  resale: "Revenda por empresa parceira",
+  parts: "Aproveitamento de peças",
+  recycling: "Reciclagem",
+};
+
+function passportTimeline(device: LotDevice, lot: Lot | null): { at: string; label: string }[] {
+  const entries: { at: string; label: string }[] = [];
+  if (lot) {
+    entries.push({
+      at: lot.createdAt,
+      label: "Entrada — aparelho registrado no lote (sem dados pessoais do dono anterior)",
+    });
+  }
+  const inspection = db.inspections.get(device.id);
+  if (inspection?.finalizedAt) {
+    entries.push({
+      at: inspection.finalizedAt,
+      label: `Testes e laudo finalizados — grade ${inspection.grade}`,
+    });
+  }
+  for (const check of device.provenanceChecks ?? []) {
+    entries.push({
+      at: check.checkedAt,
+      label: `Consulta ${CHECK_SOURCE_LABEL[check.source]} (IMEI ${maskImeiDigits(check.imei)}): ${CHECK_STATUS_LABEL[check.status]}${check.synthetic ? " [demonstração]" : ""}`,
+    });
+  }
+  for (const repair of device.repairs ?? []) {
+    entries.push({ at: repair.performedAt, label: `Reparo: ${repair.description}` });
+  }
+  if (device.passport) {
+    entries.push({
+      at: device.passport.issuedAt,
+      label: `Passaporte emitido pela avaliação Desengaveta (código ${device.passport.code})`,
+    });
+    if (device.passport.revokedAt) {
+      entries.push({
+        at: device.passport.revokedAt,
+        label: `Passaporte revogado: ${device.passport.revokeReason ?? "restrição registrada"}`,
+      });
+    }
+  }
+  const destined = listEvents(device.id).find((e) => e.to === "DESTINED");
+  if (destined && device.destination) {
+    entries.push({
+      at: destined.at,
+      label: `Saída/destino: ${DESTINATION_LABEL[device.destination]}`,
+    });
+  }
+  return entries.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/**
+ * DTO público do passaporte por código. Sem PII: nada de nome/CPF do dono
+ * anterior, costCenter, assetTag ou e-mail de quem consultou (só o rótulo
+ * da organização). IMEI completo só aqui (capability + noindex).
+ */
+export function getPublicPassport(code: string): PublicPassport | null {
+  ensureSeed();
+  const target = code.trim().toUpperCase();
+  if (!target) return null;
+  const device = [...db.devices.values()].find(
+    (d) => d.passport?.code.toUpperCase() === target,
+  );
+  if (!device?.passport) return null;
+  const lot = db.lots.get(device.lotId) ?? null;
+  const inspection = db.inspections.get(device.id);
+  const policy = loadTrustPolicy();
+  const synthetic = Boolean(device.passport.synthetic || lot?.isSynthetic);
+  const grade = device.inspectedGrade ?? inspection?.grade ?? "G3";
+  const checks: PublicPassportCheck[] = deviceImeis(device).flatMap((imei) =>
+    (["anatel", "celular-seguro"] as OfficialCheckSource[]).map((source) => {
+      const check = latestCheck(device.provenanceChecks ?? [], imei, source, {
+        allowSynthetic: synthetic,
+      });
+      return {
+        imei: normalizeImei(imei),
+        imeiMasked: maskImeiDigits(imei),
+        source,
+        sourceLabel: CHECK_SOURCE_LABEL[source],
+        status: check?.status ?? "nao-consultado",
+        statusLabel: check
+          ? CHECK_STATUS_LABEL[check.status]
+          : CHECK_STATUS_LABEL["nao-consultado"],
+        checkedAt: check?.checkedAt ?? null,
+        checkedByLabel: check?.checkedByLabel ?? null,
+        evidenceUrl: check?.evidenceUrl,
+        expired: check ? isCheckExpired(check, policy) : false,
+        synthetic: Boolean(check?.synthetic),
+      };
+    }),
+  );
+  return {
+    code: device.passport.code,
+    hash: device.passport.hash,
+    issuedAt: device.passport.issuedAt,
+    revokedAt: device.passport.revokedAt,
+    revokeReason: device.passport.revokeReason,
+    synthetic,
+    deviceLabel: `${device.brand} ${device.model} · ${device.storageGb} GB`,
+    brand: device.brand,
+    model: device.model,
+    storageGb: device.storageGb,
+    imeis: deviceImeis(device).map(normalizeImei),
+    grade,
+    gradeLabel: gradeLabel(grade, policy),
+    batteryHealthPct: inspection?.batteryHealthPct,
+    batteryCycles: inspection?.batteryCycles,
+    photos: inspection?.photos ?? [],
+    imeiPhotoUrl: inspection?.imeiPhotoUrl,
+    gradesByArea: inspection?.gradesByArea ?? {},
+    tests: inspection?.tests ?? {},
+    locks: inspection?.locks ?? { icloud: false, google: false, mdm: false },
+    wiped: Boolean(inspection?.wiped),
+    wipeMethod: inspection?.wipeMethod,
+    originalParts: inspection
+      ? (inspection.originalParts ?? !inspection.replacedParts)
+      : undefined,
+    replacedPartsDetail: inspection?.replacedPartsDetail,
+    liquidDamage: Boolean(inspection?.liquidDamage),
+    notes: inspection?.notes,
+    invoiceNumber: device.invoiceNumber,
+    invoiceAbsentDeclared: Boolean(device.invoiceAbsentDeclared),
+    checks,
+    repairs: device.repairs ?? [],
+    timeline: passportTimeline(device, lot),
+    destinationLabel: device.destination
+      ? DESTINATION_LABEL[device.destination]
+      : "Aguardando venda/destinação pela empresa parceira",
+    reportHash: inspection?.reportHash,
+    warranty: {
+      months: policy.warrantyMonths,
+      regretDays: policy.regretDays,
+      text: warrantyText(policy),
+    },
+    checkValidityDays: policy.checkValidityDays,
+    officialLinks: policy.officialLinks,
   };
 }
 

@@ -8,6 +8,7 @@ import Reveal from "@/components/Reveal";
 import HeroSimulator from "@/components/landing/HeroSimulator";
 import GradingSection from "@/components/landing/GradingSection";
 import { B2bForm, ContactForm } from "@/components/landing/LandingForms";
+import { loadTrustPolicy } from "@/lib/trust-policy";
 
 const GITHUB_URL = "https://github.com/rhenanteix/desengaveta";
 
@@ -107,6 +108,7 @@ const FAQ: Array<[string, string]> = [
 ];
 
 export default function LandingPage() {
+  const trustPolicy = loadTrustPolicy();
   return (
     <div className="uxp">
       {/* Hero */}
@@ -234,6 +236,48 @@ export default function LandingPage() {
               <span className="text-sm font-bold">Valor oferecido</span>
               <span className="text-3xl font-bold text-uv">R$ 1.482</span>
             </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* Procedência verificável */}
+      <section id="procedencia" className="mx-auto max-w-6xl scroll-mt-24 px-4 py-20 sm:px-6">
+        <Reveal>
+          <SectionTitle sub="Consulta oficial registrada, passaporte digital por aparelho e garantia exigida de quem vende.">
+            Aqui você não compra no escuro
+          </SectionTitle>
+        </Reveal>
+        <div className="mt-10 grid gap-6 md:grid-cols-3">
+          {[
+            {
+              title: "Consulte o IMEI você mesmo",
+              text: "Disque *#06#, veja o IMEI na tela e confira de graça na Anatel (Celular Legal) e no Celular Seguro/BNCR.",
+            },
+            {
+              title: "Passaporte digital",
+              text: "Consultas com data/hora, fotos reais, bateria medida, testes, reparos e hash — um QR no anúncio abre tudo.",
+            },
+            {
+              title: "Garantia do selo",
+              text: `Quem vende com o selo oferece ${trustPolicy.warrantyMonths} meses de garantia técnica + ${trustPolicy.regretDays} dias de arrependimento. Nós avaliamos; a parceira vende.`,
+            },
+          ].map((card, i) => (
+            <Reveal key={card.title} delay={i * 100}>
+              <div className="uxp-card uxp-lift h-full p-6">
+                <h3 className="text-lg font-bold text-uv">{card.title}</h3>
+                <p className="mt-2 leading-relaxed text-[#4a4560]">{card.text}</p>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+        <Reveal delay={150}>
+          <div className="mt-8 flex flex-wrap justify-center gap-3.5">
+            <Link href="/procedencia" className="uxp-btn uxp-btn-primary">
+              Como conferir a procedência
+            </Link>
+            <Link href="/passaporte/EXEMPLO-DEMO" className="uxp-btn uxp-btn-outline">
+              Passaporte de exemplo (demonstração)
+            </Link>
           </div>
         </Reveal>
       </section>

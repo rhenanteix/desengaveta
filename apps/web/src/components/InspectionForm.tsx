@@ -62,6 +62,8 @@ export default function InspectionForm({
   const [liquidDamage, setLiquidDamage] = useState(false);
   const [wiped, setWiped] = useState(false);
   const [batteryHealthPct, setBatteryHealthPct] = useState("");
+  const [batteryCycles, setBatteryCycles] = useState("");
+  const [imeiPhotoUrl, setImeiPhotoUrl] = useState("");
   const [originalParts, setOriginalParts] = useState(true);
   const [wipeMethod, setWipeMethod] = useState("nist-800-88-purge");
   const [notes, setNotes] = useState("");
@@ -85,6 +87,8 @@ export default function InspectionForm({
       liquidDamage,
       wiped,
       batteryHealthPct: batteryHealthPct ? Number(batteryHealthPct) : undefined,
+      batteryCycles: batteryCycles ? Number(batteryCycles) : undefined,
+      imeiPhotoUrl: imeiPhotoUrl.trim() || undefined,
       originalParts,
       wipeMethod,
       notes,
@@ -260,6 +264,36 @@ export default function InspectionForm({
             <option value="factory-reset">Reset de fábrica verificado</option>
             <option value="other">Outro (detalhar nas observações)</option>
           </select>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="insp-battery-cycles">Ciclos da bateria</label>
+          <input
+            id="insp-battery-cycles"
+            className="input"
+            type="number"
+            min={0}
+            inputMode="numeric"
+            value={batteryCycles}
+            onChange={(e) => setBatteryCycles(e.target.value)}
+            placeholder="Ex.: 412 (quando o aparelho informa)"
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="insp-imei-photo">Foto do IMEI na tela (*#06#)</label>
+          <input
+            id="insp-imei-photo"
+            className="input"
+            type="url"
+            value={imeiPhotoUrl}
+            onChange={(e) => setImeiPhotoUrl(e.target.value)}
+            placeholder="URL da foto (JPG, PNG ou WebP, sem EXIF)"
+          />
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            Exigida pelo selo de procedência: tela com o IMEI ao lado do aparelho.
+          </p>
         </div>
       </div>
 
