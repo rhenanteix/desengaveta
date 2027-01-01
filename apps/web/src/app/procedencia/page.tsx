@@ -103,7 +103,7 @@ export default function ProcedenciaPage() {
         </div>
       </section>
 
-      <section className="card" aria-label="Garantia do selo">
+      <section id="garantia" className="card scroll-mt-24" aria-label="Garantia do selo">
         <h2 className="text-lg font-bold">Garantia exigida pelo selo</h2>
         <p className="mt-1 text-sm">{warrantyText(policy)}</p>
         <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">

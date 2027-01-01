@@ -9,48 +9,19 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { consumerBrand, instagramUrl } from "@/lib/brands";
 import { t } from "@/lib/i18n";
-import LandingLogo from "@/components/LandingLogo";
 
 const links = [
-  { label: t.nav.howItWorks, href: "/#como-funciona" },
-  { label: t.nav.grading, href: "/#grading" },
   { label: "Procedência", href: "/procedencia" },
-  { label: t.nav.business, href: "/#empresas" },
+  { label: "API para parceiros", href: "/documentacao/api" },
+  { label: "Avaliação neutra", href: "/spec" },
   { label: t.nav.simulator, href: "/simulador" },
-  { label: t.nav.openSource, href: "/#codigo-aberto" },
-  { label: t.nav.faq, href: "/#faq" },
 ];
 
 
-// Header da landing UX Pilot (só na home): logo, nav central, botão Simular.
-function LandingHeader() {
-  return (
-    <header className="sticky top-0 z-40 border-b border-uv-soft bg-uv-bg/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
-        <Link href="/" aria-label="Desengaveta — início" className="shrink-0">
-          <LandingLogo />
-        </Link>
-        <nav
-          aria-label="Navegação principal"
-          className="hidden items-center gap-8 text-sm font-medium text-uv-ink md:flex"
-        >
-          <Link href="/#como-funciona" className="hover:text-uv">Como funciona</Link>
-          <Link href="/#grading" className="hover:text-uv">Grading</Link>
-          <Link href="/procedencia" className="hover:text-uv">Procedência</Link>
-          <Link href="/#empresas" className="hover:text-uv">Empresas</Link>
-          <Link href="/#faq" className="hover:text-uv">FAQ</Link>
-        </nav>
-        <Link href="/simulador" className="uxp-btn uxp-btn-primary shrink-0 !px-6 !py-2.5 text-sm">
-          Simular
-        </Link>
-      </div>
-    </header>
-  );
-}
-
 export default function Header() {
   const pathname = usePathname();
-  if (pathname === "/") return <LandingHeader />;
+  // Home mínima tem header próprio (menu de soluções) — sem duplicar.
+  if (pathname === "/") return null;
   return <AppHeader />;
 }
 
@@ -170,7 +141,7 @@ function AppHeader() {
             Simular / Enviar lote
           </Link>
           <a
-            href="/#contato"
+            href="/procedencia"
             className="rounded-xl px-3 py-2 font-medium hover:bg-forest-soft dark:hover:bg-stone-800"
             onClick={() => setOpen(false)}
           >
